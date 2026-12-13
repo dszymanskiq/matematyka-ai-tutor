@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+  <defs>
+    <path id="pencil" d="m16 3 5 5L8 21H3v-5L16 3Z M13 6l5 5 M3 16l5 5" />
+  </defs>
+  <g transform="translate(3 3)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#pencil" stroke="#fff" stroke-width="4" />
+    <use href="#pencil" stroke="#214f39" stroke-width="2" />
+  </g>
+</svg>
