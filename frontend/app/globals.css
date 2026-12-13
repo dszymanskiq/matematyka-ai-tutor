@@ -1,0 +1,33 @@
+:root {
+  color-scheme: light;
+  background: #f3f5ef;
+  color: #192720;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: clamp(2rem, 12vh, 8rem) 1.5rem;
+}
+
+main {
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 10vw, 5rem);
+  letter-spacing: -0.07em;
+  line-height: 1.05;
+}
+
+p {
+  margin: 1.2rem 0 2rem;
+  line-height: 1.55;
+}
+
+a {
+  color: #235d46;
+  text-underline-offset: 0.2em;
+}
