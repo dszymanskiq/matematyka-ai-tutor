@@ -18,7 +18,6 @@ export default async function NewLesson() {
     headers: {
       Accept: "application/json",
       Cookie: cookie,
-      // Sanctum uses the frontend origin to enable session middleware.
       Origin: `${protocol}://${host}`,
     },
   });
