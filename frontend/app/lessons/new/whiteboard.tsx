@@ -14,6 +14,7 @@ import {
   type Stroke,
   type Tool,
 } from "./drawing";
+import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
 
 function boardPoint(event: PointerEvent, bounds: DOMRect): Point {
@@ -116,24 +117,40 @@ export default function Whiteboard() {
         <div className={styles.tools} role="group" aria-label="Drawing tools">
           <button
             type="button"
+            aria-label="Pen"
             aria-pressed={tool === "pen"}
+            title="Pen"
             onClick={() => setTool("pen")}
           >
-            Pen
+            <LessonIcon name="pen" />
           </button>
           <button
             type="button"
+            aria-label="Eraser"
             aria-pressed={tool === "eraser"}
+            title="Eraser"
             onClick={() => setTool("eraser")}
           >
-            Eraser
+            <LessonIcon name="eraser" />
           </button>
-          <button type="button" disabled={strokeCount === 0} onClick={undo}>
-            Undo
+          <button
+            type="button"
+            aria-label="Undo"
+            title="Undo"
+            disabled={strokeCount === 0}
+            onClick={undo}
+          >
+            <LessonIcon name="undo" />
           </button>
         </div>
-        <Link className={styles.back} href="/">
-          Back to home
+        <Link
+          className={styles.back}
+          href="/"
+          aria-label="Back to home"
+          title="Back to home"
+        >
+          <LessonIcon name="back" />
+          <span>Back to home</span>
         </Link>
       </header>
       <div className={styles.sheet}>
