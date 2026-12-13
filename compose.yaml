@@ -21,6 +21,8 @@ services:
       DB_DATABASE: ${POSTGRES_DB:-matematyka_ai}
       DB_USERNAME: ${POSTGRES_USER:-matematyka_ai}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-matematyka_ai_local}
+      DEMO_EMAIL: ${DEMO_EMAIL:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       SANCTUM_STATEFUL_DOMAINS: "localhost:${FRONTEND_PORT:-3000},127.0.0.1:${FRONTEND_PORT:-3000}"
       TUTOR_URL: http://tutor:8000
     volumes:

@@ -11,4 +11,9 @@ if [ -z "${APP_KEY:-}" ] && [ ! -f .env ]; then
 fi
 
 php artisan migrate --force --no-interaction
+
+if [ -n "${DEMO_EMAIL:-}${DEMO_PASSWORD:-}" ]; then
+    php artisan db:seed --force --no-interaction
+fi
+
 exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload

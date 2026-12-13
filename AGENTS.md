@@ -2,7 +2,7 @@
 
 ## Architecture
 
-- `frontend/` contains the student interface in Next.js. Browser requests use `/api/*` on the same origin, and Next.js forwards them to Laravel.
+- `frontend/` contains the student interface. Next.js forwards same-origin requests for `/api/*` and `/sanctum/csrf-cookie` to Laravel.
 - Keep the public API, authentication, and persistent lesson state in `backend/laravel/`.
 - Implement tutor turns in `backend/tutor/`. Laravel calls FastAPI over the Compose network.
 
