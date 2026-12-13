@@ -140,3 +140,15 @@
     url("/whiteboard/eraser-cursor.svg") 12 17,
     crosshair;
 }
+
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 46rem) {
+  .workspace {
+    flex-direction: column;
+  }
+}

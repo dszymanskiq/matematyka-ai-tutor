@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
@@ -21,7 +22,7 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
   return { x, y };
 }
 
-export default function Whiteboard() {
+export default function Whiteboard({ children }: { children: ReactNode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const active = useRef<{
@@ -152,18 +153,21 @@ export default function Whiteboard() {
           <span>Back to home</span>
         </Link>
       </header>
-      <div className={styles.sheet} data-tool={tool}>
-        <canvas
-          ref={canvasRef}
-          aria-label="Drawing area"
-          onPointerDown={startStroke}
-          onPointerMove={extendStroke}
-          onPointerUp={finishStroke}
-          onPointerCancel={finishStroke}
-          onLostPointerCapture={finishStroke}
-        >
-          Your browser does not support canvas drawing.
-        </canvas>
+      <div className={styles.workspace}>
+        <div className={styles.sheet} data-tool={tool}>
+          <canvas
+            ref={canvasRef}
+            aria-label="Drawing area"
+            onPointerDown={startStroke}
+            onPointerMove={extendStroke}
+            onPointerUp={finishStroke}
+            onPointerCancel={finishStroke}
+            onLostPointerCapture={finishStroke}
+          >
+            Your browser does not support canvas drawing.
+          </canvas>
+        </div>
+        {children}
       </div>
     </section>
   );

@@ -18,6 +18,33 @@ To create a demo account, set `DEMO_EMAIL` and `DEMO_PASSWORD` in the root
 When running Next.js outside Docker, set `LARAVEL_URL` to the Laravel base URL
 before building or starting the frontend.
 
+## Voice lessons
+
+Start [Ollama](https://ollama.com/) on your machine and pull the tutor model.
+
+```sh
+ollama pull qwen3:1.7b
+```
+
+Set `OLLAMA_URL` in `.env` if Ollama is reachable at an address other than
+`http://host.docker.internal:11434` from Docker. Set `TUTOR_MODEL` to use
+another local chat model.
+
+Docker installs Vosk Small PL for Polish speech recognition. For Polish voice
+playback, accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
+(CC BY-NC 4.0), then download the weights with the Hugging Face CLI.
+
+```sh
+hf auth login
+hf download gradium/phonon-40m-pl --local-dir models/phonon \
+  --include config.json tokenizer.json default-voice.safetensors model.q8.gguf
+docker compose up --build --wait
+```
+
+Sign in, start a lesson, and select **Record voice**, then **Stop and send**.
+The tutor shows the transcript and a short reply. Playback uses the local
+Phonon checkpoint when installed. Chat history lives in the open lesson tab.
+
 ## Project layout
 
 - `frontend/` — Next.js and React frontend.

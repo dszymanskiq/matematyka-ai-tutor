@@ -1,0 +1,117 @@
+.panel {
+  display: flex;
+  width: min(23rem, 42vw);
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: clamp(0.75rem, 2vw, 1.15rem);
+  border-left: 1px solid #d6e0d7;
+  background: #fbfcfa;
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.message {
+  align-self: flex-start;
+  max-width: 95%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.7rem;
+  background: #edf3ee;
+  overflow-wrap: anywhere;
+}
+
+.message[data-role="user"] {
+  align-self: flex-end;
+  background: #dcece3;
+}
+
+.message span {
+  color: #355b46;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.message p,
+.error,
+.status {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.panel audio {
+  width: 100%;
+  height: 2rem;
+}
+
+.composer {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.composer input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #b9ccbe;
+  border-radius: 0.55rem;
+  font: inherit;
+}
+
+.panel button {
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0.55rem;
+  background: #235d46;
+  color: white;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panel button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.panel .microphone {
+  background: #e6efe7;
+  color: #214f39;
+}
+
+.panel .microphone[aria-pressed="true"] {
+  background: #f8e6e2;
+  color: #872e23;
+}
+
+.error {
+  color: #872e23;
+}
+
+.status {
+  color: #355b46;
+}
+
+@media (max-width: 46rem) {
+  .panel {
+    width: auto;
+    height: min(23rem, 53vh);
+    border-top: 1px solid #d6e0d7;
+    border-left: 0;
+  }
+}

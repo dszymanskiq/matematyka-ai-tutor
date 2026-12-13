@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { csrfToken } from "./csrf-token";
 import styles from "./home.module.css";
 
 type Account = {
@@ -37,24 +38,14 @@ async function postSession(
   path: "/api/login" | "/api/logout",
   credentials?: Credentials,
 ) {
-  const csrfResponse = await fetch("/sanctum/csrf-cookie", {
-    cache: "no-store",
-    headers: jsonHeaders,
-  });
-  if (!csrfResponse.ok) throw new Error("Could not initialize the session");
-
-  const cookiePrefix = "XSRF-TOKEN=";
-  const csrfCookie = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith(cookiePrefix));
-  if (!csrfCookie) throw new Error("Missing CSRF cookie");
+  const csrf = await csrfToken();
 
   return fetch(path, {
     method: "POST",
     headers: {
       ...jsonHeaders,
       "Content-Type": "application/json",
-      "X-XSRF-TOKEN": decodeURIComponent(csrfCookie.slice(cookiePrefix.length)),
+      "X-XSRF-TOKEN": csrf,
     },
     body: JSON.stringify(credentials),
   });
