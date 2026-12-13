@@ -10,9 +10,5 @@ if [ -z "${APP_KEY:-}" ] && [ ! -f .env ]; then
     ln -s "$env_path" .env
 fi
 
-if [ ! -f "$DB_DATABASE" ]; then
-    touch "$DB_DATABASE"
-fi
-
 php artisan migrate --force --no-interaction
 exec php artisan serve --host=0.0.0.0 --port=8000 --no-reload

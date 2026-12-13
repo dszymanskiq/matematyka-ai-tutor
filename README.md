@@ -11,6 +11,7 @@ docker compose up --build --wait
 ```
 
 Open the app at [http://localhost:3000](http://localhost:3000).
+Compose starts PostgreSQL, and Laravel applies its migrations at startup.
 
 ## Project layout
 
