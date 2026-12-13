@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
+import { getLaravelUrl } from "./laravel-url";
 
-const laravelUrl = process.env.LARAVEL_URL ?? "http://127.0.0.1:8000";
+const laravelUrl = getLaravelUrl();
 
 const config: NextConfig = {
   async rewrites() {

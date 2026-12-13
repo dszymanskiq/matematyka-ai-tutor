@@ -15,6 +15,9 @@ Compose starts PostgreSQL, and Laravel applies its migrations at startup.
 To create a demo account, set `DEMO_EMAIL` and `DEMO_PASSWORD` in the root
 `.env` before starting Compose. Each email is seeded once.
 
+When running Next.js outside Docker, set `LARAVEL_URL` to the Laravel base URL
+before building or starting the frontend.
+
 ## Project layout
 
 - `frontend/` — Next.js and React frontend.

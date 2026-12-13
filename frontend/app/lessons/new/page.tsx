@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getLaravelUrl } from "../../../laravel-url";
 import styles from "./lesson.module.css";
 import Whiteboard from "./whiteboard";
 
@@ -10,14 +11,14 @@ export default async function NewLesson() {
 
   if (!cookie || !host) redirect("/");
 
-  const laravelUrl = process.env.LARAVEL_URL ?? "http://127.0.0.1:8000";
   const protocol =
     requestHeaders.get("x-forwarded-proto") === "https" ? "https" : "http";
-  const response = await fetch(new URL("/api/me", laravelUrl), {
+  const response = await fetch(new URL("/api/me", getLaravelUrl()), {
     cache: "no-store",
     headers: {
       Accept: "application/json",
       Cookie: cookie,
+      // Sanctum uses the frontend origin to enable session middleware.
       Origin: `${protocol}://${host}`,
     },
   });
