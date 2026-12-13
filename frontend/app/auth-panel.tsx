@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import styles from "./home.module.css";
 
 type Account = {
   name: string;
@@ -124,30 +125,45 @@ export default function AuthPanel() {
     }
   }
 
-  if (loading) return <p role="status">Checking your session…</p>;
+  if (loading) {
+    return (
+      <p className={styles.card} role="status">
+        Checking your session…
+      </p>
+    );
+  }
 
   return (
-    <section className="account-panel" aria-label="Account" aria-busy={pending}>
+    <section className={styles.card} aria-label="Account" aria-busy={pending}>
       {account ? (
         <>
-          <h2>{account.name}</h2>
-          <p>{account.email}</p>
-          <Link className="start-lesson" href="/lessons/new" prefetch={false}>
+          <div className={styles.accountRow}>
+            <div className={styles.profile}>
+              <span className={styles.initial} aria-hidden="true">
+                {Array.from(account.name.trim())[0]?.toUpperCase()}
+              </span>
+              <div className={styles.identity}>
+                <h2>{account.name}</h2>
+                <p>{account.email}</p>
+              </div>
+            </div>
+            <button
+              className={styles.signOut}
+              type="button"
+              disabled={pending}
+              onClick={signOut}
+            >
+              {pending ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
+          <Link className={styles.primary} href="/lessons/new" prefetch={false}>
             Start a new lesson
           </Link>
-          <button
-            className="sign-out"
-            type="button"
-            disabled={pending}
-            onClick={signOut}
-          >
-            {pending ? "Signing out…" : "Sign out"}
-          </button>
         </>
       ) : (
         <>
           <h2>Sign in</h2>
-          <form onSubmit={signIn}>
+          <form className={styles.form} onSubmit={signIn}>
             <label>
               Email
               <input
@@ -166,14 +182,14 @@ export default function AuthPanel() {
                 required
               />
             </label>
-            <button type="submit" disabled={pending}>
+            <button className={styles.primary} type="submit" disabled={pending}>
               {pending ? "Signing in…" : "Sign in"}
             </button>
           </form>
         </>
       )}
       {error && (
-        <p className="account-error" role="alert">
+        <p className={styles.error} role="alert">
           {error}
         </p>
       )}

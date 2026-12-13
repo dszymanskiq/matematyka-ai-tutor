@@ -5,26 +5,11 @@
   font-family: system-ui, sans-serif;
 }
 
-body {
-  margin: 0;
-}
-
-main {
-  max-width: 46rem;
-  margin-inline: auto;
-  padding: clamp(2rem, 12vh, 8rem) 1.5rem;
-}
-
-h1 {
-  margin: 0;
-  font-size: clamp(2.5rem, 10vw, 5rem);
-  letter-spacing: -0.07em;
-  line-height: 1.05;
-}
-
+body,
+h1,
+h2,
 p {
-  margin: 1.2rem 0 2rem;
-  line-height: 1.55;
+  margin: 0;
 }
 
 a {
@@ -32,77 +17,7 @@ a {
   text-underline-offset: 0.2em;
 }
 
-.account-panel,
-.account-panel form {
-  display: grid;
-  gap: 1rem;
-}
-
-.account-panel {
-  max-width: 24rem;
-  margin-bottom: 2rem;
-}
-
-.account-panel h2,
-.account-panel p {
-  margin: 0;
-}
-
-.account-panel label {
-  display: grid;
-  gap: 0.4rem;
-  font-weight: 600;
-}
-
-.account-panel input,
-.account-panel button {
-  padding: 0.65rem 0.8rem;
-  border: 1px solid #72857a;
-  border-radius: 0.4rem;
-  font: inherit;
-}
-
-.account-panel input {
-  min-width: 0;
-  background: #fff;
-  color: inherit;
-}
-
-.account-panel button {
-  justify-self: start;
-  background: #235d46;
-  color: #fff;
-  cursor: pointer;
-}
-
-.account-panel button:disabled {
-  opacity: 0.65;
-  cursor: wait;
-}
-
-.account-panel .start-lesson {
-  padding: 1rem 1.25rem;
-  border-radius: 0.4rem;
-  background: #235d46;
-  color: #fff;
-  font-size: 1.125rem;
-  font-weight: 650;
-  text-align: center;
-  text-decoration: none;
-}
-
-.account-panel .start-lesson:hover {
-  background: #194733;
-}
-
-.account-panel .sign-out {
-  border-color: transparent;
-  background: transparent;
-  color: #235d46;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.account-error {
-  color: #8a3029;
+:focus-visible {
+  outline: 2px solid #347755;
+  outline-offset: 3px;
 }
