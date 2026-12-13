@@ -8,7 +8,6 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import {
-  ERASER_WIDTH,
   paintStroke,
   paintStrokes,
   type Point,
@@ -28,7 +27,6 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
 
 export default function Whiteboard() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const eraserAreaRef = useRef<HTMLDivElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const active = useRef<{
     pointerId: number;
@@ -61,16 +59,6 @@ export default function Whiteboard() {
     return () => observer.disconnect();
   }, []);
 
-  function updateEraserArea(point: Point | null) {
-    const area = eraserAreaRef.current;
-    if (!area) return;
-
-    area.hidden = point === null;
-    if (point) {
-      area.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -50%)`;
-    }
-  }
-
   function selectTool(nextTool: Tool) {
     if (!active.current) setTool(nextTool);
   }
@@ -92,7 +80,6 @@ export default function Whiteboard() {
       stroke: { tool, paths: [path] },
       path,
     };
-    if (tool === "eraser") updateEraserArea(point);
     paintStroke(context, tool, path);
   }
 
@@ -107,8 +94,6 @@ export default function Whiteboard() {
     const bounds = canvas.getBoundingClientRect();
     const samples = event.nativeEvent.getCoalescedEvents?.();
     const { tool, paths } = current.stroke;
-    if (tool === "eraser")
-      updateEraserArea(boardPoint(event.nativeEvent, bounds));
 
     for (const sample of samples?.length ? samples : [event.nativeEvent]) {
       const next = boardPoint(sample, bounds);
@@ -139,7 +124,6 @@ export default function Whiteboard() {
     if (event.type === "pointerup") extendStroke(event);
     strokes.current.push(current.stroke);
     active.current = null;
-    updateEraserArea(null);
   }
 
   return (
@@ -188,13 +172,6 @@ export default function Whiteboard() {
         >
           Your browser does not support canvas drawing.
         </canvas>
-        <div
-          ref={eraserAreaRef}
-          className={styles.eraserArea}
-          style={{ width: ERASER_WIDTH, height: ERASER_WIDTH }}
-          aria-hidden="true"
-          hidden
-        />
       </div>
     </section>
   );

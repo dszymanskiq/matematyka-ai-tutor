@@ -140,15 +140,3 @@
     url("/whiteboard/eraser-cursor.svg") 12 17,
     crosshair;
 }
-
-.eraserArea {
-  position: absolute;
-  top: 0;
-  left: 0;
-  box-sizing: border-box;
-  border: 1px solid #235d46;
-  border-radius: 50%;
-  background: #235d4626;
-  box-shadow: 0 0 0 1px #fff;
-  pointer-events: none;
-}
