@@ -31,7 +31,10 @@ async function readAccount(signal?: AbortSignal): Promise<Account | null> {
   return response.json();
 }
 
-async function postSession(path: "/api/login" | "/api/logout", credentials?: Credentials) {
+async function postSession(
+  path: "/api/login" | "/api/logout",
+  credentials?: Credentials,
+) {
   const csrfResponse = await fetch("/sanctum/csrf-cookie", {
     cache: "no-store",
     headers: jsonHeaders,
@@ -39,7 +42,9 @@ async function postSession(path: "/api/login" | "/api/logout", credentials?: Cre
   if (!csrfResponse.ok) throw new Error("Could not initialize the session");
 
   const cookiePrefix = "XSRF-TOKEN=";
-  const csrfCookie = document.cookie.split("; ").find((cookie) => cookie.startsWith(cookiePrefix));
+  const csrfCookie = document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(cookiePrefix));
   if (!csrfCookie) throw new Error("Missing CSRF cookie");
 
   return fetch(path, {
@@ -66,7 +71,8 @@ export default function AuthPanel() {
       try {
         setAccount(await readAccount(controller.signal));
       } catch {
-        if (!controller.signal.aborted) setError("Could not check your session. Try signing in again.");
+        if (!controller.signal.aborted)
+          setError("Could not check your session. Try signing in again.");
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -107,7 +113,8 @@ export default function AuthPanel() {
     setError("");
     try {
       const response = await postSession("/api/logout");
-      if (!response.ok && response.status !== 401) throw new Error("Could not end the session");
+      if (!response.ok && response.status !== 401)
+        throw new Error("Could not end the session");
       setAccount(null);
     } catch {
       setError("Could not sign out. Please try again.");
@@ -134,11 +141,21 @@ export default function AuthPanel() {
           <form onSubmit={signIn}>
             <label>
               Email
-              <input name="email" type="email" autoComplete="username" required />
+              <input
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+              />
             </label>
             <label>
               Password
-              <input name="password" type="password" autoComplete="current-password" required />
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
             </label>
             <button type="submit" disabled={pending}>
               {pending ? "Signing in…" : "Sign in"}
@@ -146,7 +163,11 @@ export default function AuthPanel() {
           </form>
         </>
       )}
-      {error && <p className="account-error" role="alert">{error}</p>}
+      {error && (
+        <p className="account-error" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

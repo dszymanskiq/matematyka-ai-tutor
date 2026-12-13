@@ -12,6 +12,8 @@ From the repository root, start the stack with `docker compose up --build --wait
 After changing how services communicate, run `curl -fsS http://localhost:3000/api/health`.
 Expect `{"laravel":"ok","tutor":"ok"}`. If you set `FRONTEND_PORT`, use that port in the URL.
 
+For frontend changes, run `npm ci` in `frontend/`, then `npm run lint` and `npm run format:check`.
+
 ## Language
 
 Use English for interface text, repository documentation, and pull request titles and descriptions.
