@@ -2,6 +2,8 @@ export type Tool = "pen" | "eraser";
 export type Point = { x: number; y: number };
 export type Stroke = { tool: Tool; points: Point[] };
 
+export const ERASER_WIDTH = 22;
+
 export function paintStroke(
   context: CanvasRenderingContext2D,
   tool: Tool,
@@ -10,7 +12,7 @@ export function paintStroke(
   const first = points[0];
   if (!first) return;
 
-  const width = tool === "eraser" ? 22 : 3;
+  const width = tool === "eraser" ? ERASER_WIDTH : 3;
   context.globalCompositeOperation =
     tool === "eraser" ? "destination-out" : "source-over";
   context.strokeStyle = "#203c31";

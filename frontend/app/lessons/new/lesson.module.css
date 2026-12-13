@@ -135,3 +135,49 @@
   touch-action: none;
   cursor: crosshair;
 }
+
+.sheet:has(.cursor:not([hidden])) canvas {
+  cursor: none;
+}
+
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #214f39;
+  pointer-events: none;
+}
+
+.cursor svg {
+  position: absolute;
+  filter: drop-shadow(0 0 2px #fff);
+}
+
+.cursor[data-tool="pen"] svg {
+  /* The pencil tip sits at (3, 21) in the icon's 24-unit view box. */
+  top: -19.25px;
+  left: -2.75px;
+}
+
+.cursor[data-tool="eraser"] svg {
+  top: -20px;
+  left: 12px;
+}
+
+.cursor[data-touch="true"] svg {
+  display: none;
+}
+
+.eraserArea {
+  position: absolute;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  border: 1px solid #347755;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #fff;
+}
+
+.cursor[data-erasing="true"] .eraserArea {
+  border-color: #235d46;
+  background: #235d4626;
+}
