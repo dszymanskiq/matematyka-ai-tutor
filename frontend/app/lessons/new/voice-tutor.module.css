@@ -1,117 +1,77 @@
-.panel {
-  display: flex;
-  width: min(23rem, 42vw);
-  min-height: 0;
-  flex-direction: column;
-  gap: 0.65rem;
-  padding: clamp(0.75rem, 2vw, 1.15rem);
-  border-left: 1px solid #d6e0d7;
+.controls {
+  display: grid;
+  min-height: 4.5rem;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr) minmax(9rem, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem clamp(0.75rem, 2.5vw, 1.5rem);
+  border-top: 1px solid #d6e0d7;
   background: #fbfcfa;
 }
 
-.panel h2 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.messages {
+.status {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.65rem;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.message {
-  align-self: flex-start;
-  max-width: 95%;
-  padding: 0.55rem 0.7rem;
-  border-radius: 0.7rem;
-  background: #edf3ee;
-  overflow-wrap: anywhere;
-}
-
-.message[data-role="user"] {
-  align-self: flex-end;
-  background: #dcece3;
-}
-
-.message span {
+  align-items: center;
+  gap: 0.45rem;
   color: #355b46;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
-.message p,
-.error,
-.status {
-  margin: 0;
-  font-size: 0.875rem;
+.status span {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  border-radius: 50%;
+  background: #8d9f93;
 }
 
-.panel audio {
-  width: 100%;
-  height: 2rem;
+.status[data-phase="listening"] span,
+.status[data-phase="hearing"] span,
+.status[data-phase="speaking"] span {
+  background: #2e8a61;
 }
 
-.composer {
-  display: flex;
-  gap: 0.45rem;
+.caption {
+  max-height: 2.9rem;
+  overflow-y: auto;
+  color: #213b2d;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
-.composer input {
-  flex: 1;
-  min-width: 0;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid #b9ccbe;
-  border-radius: 0.55rem;
-  font: inherit;
-}
-
-.panel button {
-  padding: 0.5rem 0.75rem;
+.controls button {
+  justify-self: end;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.8rem;
   border: 0;
-  border-radius: 0.55rem;
+  border-radius: 0.6rem;
   background: #235d46;
-  color: white;
+  color: #fff;
   font: inherit;
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-.panel button:disabled {
-  opacity: 0.6;
-  cursor: default;
+.controls button:hover {
+  background: #194733;
 }
 
-.panel .microphone {
-  background: #e6efe7;
-  color: #214f39;
-}
+@media (max-width: 42rem) {
+  .controls {
+    min-height: 6rem;
+    grid-template-columns: 1fr auto;
+    gap: 0.15rem 0.65rem;
+  }
 
-.panel .microphone[aria-pressed="true"] {
-  background: #f8e6e2;
-  color: #872e23;
-}
-
-.error {
-  color: #872e23;
-}
-
-.status {
-  color: #355b46;
-}
-
-@media (max-width: 46rem) {
-  .panel {
-    width: auto;
-    height: min(23rem, 53vh);
-    border-top: 1px solid #d6e0d7;
-    border-left: 0;
+  .caption {
+    min-height: 1.25rem;
+    max-height: 2.5rem;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    text-align: left;
   }
 }

@@ -11,3 +11,4 @@ vendor/
 __pycache__/
 .pytest_cache/
 /models/
+/frontend/public/vad/

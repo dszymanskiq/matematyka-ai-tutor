@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare-vad.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/prepare-vad.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -11,6 +13,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@ricky0123/vad-web": "0.0.31",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

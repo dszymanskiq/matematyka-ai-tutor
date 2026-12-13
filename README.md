@@ -41,9 +41,10 @@ hf download gradium/phonon-40m-pl --local-dir models/phonon \
 docker compose up --build --wait
 ```
 
-Sign in, start a lesson, and select **Record voice**, then **Stop and send**.
-The tutor shows the transcript and a short reply. Playback uses the local
-Phonon checkpoint when installed. Chat history lives in the open lesson tab.
+Sign in, open a lesson, and select **Start conversation**. The tutor greets
+you in Polish. Speak when ready and pause to give it a turn. Speech detection
+runs locally in the browser, and speaking again interrupts the tutor.
+The conversation stays in the open lesson tab.
 
 ## Project layout
 
