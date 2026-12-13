@@ -27,7 +27,7 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point {
 
 export default function Whiteboard() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const cursorRef = useRef<HTMLDivElement>(null);
+  const eraserAreaRef = useRef<HTMLDivElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const active = useRef<{ pointerId: number; stroke: Stroke } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
@@ -57,34 +57,24 @@ export default function Whiteboard() {
     return () => observer.disconnect();
   }, []);
 
-  function updateCursor(
+  function updateEraserArea(
     event: ReactPointerEvent<HTMLCanvasElement>,
     bounds: DOMRect,
   ) {
-    const cursor = cursorRef.current;
-    if (!cursor) return;
+    const area = eraserAreaRef.current;
+    if (!area) return;
 
     const x = event.clientX - bounds.left;
     const y = event.clientY - bounds.top;
-    const touching = event.pointerType === "touch";
-    const erasing = active.current?.stroke.tool === "eraser";
-
-    cursor.hidden =
-      (touching && !erasing) ||
-      x < 0 ||
-      y < 0 ||
-      x >= bounds.width ||
-      y >= bounds.height;
-    if (cursor.hidden) return;
-
-    cursor.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-    cursor.dataset.erasing = String(erasing);
-    cursor.dataset.touch = String(touching);
+    area.hidden = x < 0 || y < 0 || x >= bounds.width || y >= bounds.height;
+    if (!area.hidden) {
+      area.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+    }
   }
 
-  function hideCursor() {
-    const cursor = cursorRef.current;
-    if (cursor) cursor.hidden = true;
+  function hideEraserArea() {
+    const area = eraserAreaRef.current;
+    if (area) area.hidden = true;
   }
 
   function selectTool(nextTool: Tool) {
@@ -103,24 +93,22 @@ export default function Whiteboard() {
     const stroke = { tool, points: [point] };
     canvas.setPointerCapture(event.pointerId);
     active.current = { pointerId: event.pointerId, stroke };
-    updateCursor(event, bounds);
+    if (tool === "eraser") updateEraserArea(event, bounds);
     paintStroke(context, tool, stroke.points);
   }
 
   function extendStroke(event: ReactPointerEvent<HTMLCanvasElement>) {
     const current = active.current;
-    if (current && current.pointerId !== event.pointerId) return;
+    if (!current || current.pointerId !== event.pointerId) return;
 
     const canvas = event.currentTarget;
-    const bounds = canvas.getBoundingClientRect();
-    updateCursor(event, bounds);
-    if (!current) return;
-
     const context = canvas.getContext("2d");
     if (!context) return;
 
+    const bounds = canvas.getBoundingClientRect();
     const samples = event.nativeEvent.getCoalescedEvents?.();
     const { points, tool } = current.stroke;
+    if (tool === "eraser") updateEraserArea(event, bounds);
 
     for (const sample of samples?.length ? samples : [event.nativeEvent]) {
       const next = boardPoint(sample, bounds);
@@ -140,12 +128,7 @@ export default function Whiteboard() {
     strokes.current.push(current.stroke);
     active.current = null;
     setStrokeCount(strokes.current.length);
-
-    if (event.type === "pointerup") {
-      updateCursor(event, event.currentTarget.getBoundingClientRect());
-    } else {
-      hideCursor();
-    }
+    hideEraserArea();
   }
 
   function undo() {
@@ -200,13 +183,12 @@ export default function Whiteboard() {
           <span>Back to home</span>
         </Link>
       </header>
-      <div className={styles.sheet}>
+      <div className={styles.sheet} data-tool={tool}>
         <canvas
           ref={canvasRef}
           aria-label="Drawing area"
           onPointerDown={startStroke}
-          onPointerEnter={extendStroke}
-          onPointerLeave={hideCursor}
+          onPointerLeave={hideEraserArea}
           onPointerMove={extendStroke}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
@@ -215,20 +197,12 @@ export default function Whiteboard() {
           Your browser does not support canvas drawing.
         </canvas>
         <div
-          ref={cursorRef}
-          className={styles.cursor}
-          data-tool={tool}
+          ref={eraserAreaRef}
+          className={styles.eraserArea}
+          style={{ width: ERASER_WIDTH, height: ERASER_WIDTH }}
           aria-hidden="true"
           hidden
-        >
-          {tool === "eraser" && (
-            <span
-              className={styles.eraserArea}
-              style={{ width: ERASER_WIDTH, height: ERASER_WIDTH }}
-            />
-          )}
-          <LessonIcon name={tool} />
-        </div>
+        />
       </div>
     </section>
   );
