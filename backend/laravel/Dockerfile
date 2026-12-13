@@ -8,10 +8,15 @@ RUN composer dump-autoload --no-dev --no-interaction
 
 FROM php:8.4-cli
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libpq5 libpq-dev \
+    && docker-php-ext-install -j"$(nproc)" pdo_pgsql \
+    && apt-get purge -y --auto-remove libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 ENV APP_NAME=matematyka.ai \
     APP_ENV=local \
-    DB_DATABASE=/var/lib/matematyka-ai/database.sqlite \
     LOG_CHANNEL=stderr
 
 COPY . .
