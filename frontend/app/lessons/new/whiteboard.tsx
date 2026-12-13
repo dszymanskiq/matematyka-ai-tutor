@@ -7,15 +7,11 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import {
-  paintStroke,
-  paintStrokes,
-  type Point,
-  type Stroke,
-  type Tool,
-} from "./drawing";
+import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
+
+type Stroke = { tool: Tool; points: Point[] };
 
 function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
   const x = event.clientX - bounds.left;
@@ -30,8 +26,8 @@ export default function Whiteboard() {
   const strokes = useRef<Stroke[]>([]);
   const active = useRef<{
     pointerId: number;
-    stroke: Stroke;
-    path: Point[] | null;
+    tool: Tool;
+    points: Point[] | null;
   } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
 
@@ -48,9 +44,9 @@ export default function Whiteboard() {
       canvas.height = Math.round(bounds.height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      paintStrokes(context, strokes.current);
-      const current = active.current?.stroke;
-      if (current) paintStrokes(context, [current]);
+      for (const stroke of strokes.current) {
+        paintStroke(context, stroke.tool, stroke.points);
+      }
     };
 
     const observer = new ResizeObserver(resize);
@@ -73,14 +69,11 @@ export default function Whiteboard() {
     const point = boardPoint(event.nativeEvent, canvas.getBoundingClientRect());
     if (!point) return;
 
-    const path = [point];
+    const points = [point];
     canvas.setPointerCapture(event.pointerId);
-    active.current = {
-      pointerId: event.pointerId,
-      stroke: { tool, paths: [path] },
-      path,
-    };
-    paintStroke(context, tool, path);
+    active.current = { pointerId: event.pointerId, tool, points };
+    strokes.current.push({ tool, points });
+    paintStroke(context, tool, points);
   }
 
   function extendStroke(event: ReactPointerEvent<HTMLCanvasElement>) {
@@ -93,27 +86,27 @@ export default function Whiteboard() {
 
     const bounds = canvas.getBoundingClientRect();
     const samples = event.nativeEvent.getCoalescedEvents?.();
-    const { tool, paths } = current.stroke;
+    const { tool } = current;
 
     for (const sample of samples?.length ? samples : [event.nativeEvent]) {
       const next = boardPoint(sample, bounds);
       if (!next) {
-        current.path = null;
+        current.points = null;
         continue;
       }
 
-      const path = current.path;
-      if (!path) {
-        current.path = [next];
-        paths.push(current.path);
-        paintStroke(context, tool, current.path);
+      const points = current.points;
+      if (!points) {
+        current.points = [next];
+        strokes.current.push({ tool, points: current.points });
+        paintStroke(context, tool, current.points);
         continue;
       }
 
-      const previous = path[path.length - 1];
+      const previous = points[points.length - 1];
       if (next.x === previous.x && next.y === previous.y) continue;
       paintStroke(context, tool, [previous, next]);
-      path.push(next);
+      points.push(next);
     }
   }
 
@@ -122,7 +115,6 @@ export default function Whiteboard() {
     if (!current || current.pointerId !== event.pointerId) return;
 
     if (event.type === "pointerup") extendStroke(event);
-    strokes.current.push(current.stroke);
     active.current = null;
   }
 

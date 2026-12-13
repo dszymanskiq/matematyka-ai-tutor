@@ -1,6 +1,5 @@
 export type Tool = "pen" | "eraser";
 export type Point = { x: number; y: number };
-export type Stroke = { tool: Tool; paths: Point[][] };
 
 export function paintStroke(
   context: CanvasRenderingContext2D,
@@ -31,15 +30,4 @@ export function paintStroke(
     context.lineTo(points[index].x, points[index].y);
   }
   context.stroke();
-}
-
-export function paintStrokes(
-  context: CanvasRenderingContext2D,
-  strokes: readonly Stroke[],
-) {
-  for (const stroke of strokes) {
-    for (const path of stroke.paths) {
-      paintStroke(context, stroke.tool, path);
-    }
-  }
 }
