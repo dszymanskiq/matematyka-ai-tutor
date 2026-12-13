@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "matematyka.ai",
+  title: "AI Tutor",
   description: "An AI math tutor with an interactive whiteboard.",
 };
 

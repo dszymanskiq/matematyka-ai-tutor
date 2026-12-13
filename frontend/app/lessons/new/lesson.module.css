@@ -1,41 +1,53 @@
 .lesson {
   display: flex;
-  box-sizing: border-box;
-  flex-direction: column;
-  gap: 1.25rem;
-  min-height: 100dvh;
-  max-width: 76rem;
-  padding: clamp(1rem, 3vw, 2rem);
-}
-
-.header {
-  display: grid;
-  justify-items: start;
-  gap: 0.75rem;
-}
-
-.header h1 {
-  font-size: clamp(1.75rem, 5vw, 2.75rem);
-  letter-spacing: -0.045em;
+  height: 100dvh;
+  max-width: none;
+  padding: 0;
 }
 
 .whiteboard {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   overflow: hidden;
-  border: 1px solid #c1ccc4;
-  border-radius: 0.7rem;
   background: #fff;
 }
 
 .toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.6rem;
+  display: grid;
+  grid-template: "title tools back" auto / 1fr auto 1fr;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
   border-bottom: 1px solid #c1ccc4;
   background: #fbfcf9;
+}
+
+.toolbar h1 {
+  grid-area: title;
+  font-size: 1.125rem;
+  letter-spacing: -0.035em;
+}
+
+.tools {
+  display: flex;
+  grid-area: tools;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.back {
+  grid-area: back;
+  justify-self: end;
+}
+
+@media (max-width: 32rem) {
+  .toolbar {
+    grid-template:
+      "title back" auto
+      "tools tools" auto / 1fr auto;
+  }
 }
 
 .toolbar button {
@@ -64,7 +76,7 @@
 .sheet {
   position: relative;
   flex: 1;
-  min-height: 22rem;
+  min-height: 0;
   background-image:
     linear-gradient(to right, #e1ebe4 1px, transparent 1px),
     linear-gradient(to bottom, #e1ebe4 1px, transparent 1px);

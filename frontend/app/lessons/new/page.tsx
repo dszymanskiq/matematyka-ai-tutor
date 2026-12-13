@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import styles from "./lesson.module.css";
 import Whiteboard from "./whiteboard";
@@ -28,10 +27,6 @@ export default async function NewLesson() {
 
   return (
     <main className={styles.lesson}>
-      <header className={styles.header}>
-        <Link href="/">Back to home</Link>
-        <h1>New lesson</h1>
-      </header>
       <Whiteboard />
     </main>
   );

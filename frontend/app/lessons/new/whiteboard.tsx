@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -110,25 +111,31 @@ export default function Whiteboard() {
 
   return (
     <section className={styles.whiteboard} aria-label="Whiteboard">
-      <div className={styles.toolbar} role="group" aria-label="Drawing tools">
-        <button
-          type="button"
-          aria-pressed={tool === "pen"}
-          onClick={() => setTool("pen")}
-        >
-          Pen
-        </button>
-        <button
-          type="button"
-          aria-pressed={tool === "eraser"}
-          onClick={() => setTool("eraser")}
-        >
-          Eraser
-        </button>
-        <button type="button" disabled={strokeCount === 0} onClick={undo}>
-          Undo
-        </button>
-      </div>
+      <header className={styles.toolbar}>
+        <h1>AI Tutor</h1>
+        <div className={styles.tools} role="group" aria-label="Drawing tools">
+          <button
+            type="button"
+            aria-pressed={tool === "pen"}
+            onClick={() => setTool("pen")}
+          >
+            Pen
+          </button>
+          <button
+            type="button"
+            aria-pressed={tool === "eraser"}
+            onClick={() => setTool("eraser")}
+          >
+            Eraser
+          </button>
+          <button type="button" disabled={strokeCount === 0} onClick={undo}>
+            Undo
+          </button>
+        </div>
+        <Link className={styles.back} href="/">
+          Back to home
+        </Link>
+      </header>
       <div className={styles.sheet}>
         <canvas
           ref={canvasRef}
