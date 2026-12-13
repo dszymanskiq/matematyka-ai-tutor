@@ -35,18 +35,10 @@ export function paintStroke(
   context.stroke();
 }
 
-export function redrawBoard(
-  canvas: HTMLCanvasElement,
+export function paintStrokes(
+  context: CanvasRenderingContext2D,
   strokes: readonly Stroke[],
 ) {
-  const context = canvas.getContext("2d");
-  if (!context) return;
-
-  context.save();
-  context.resetTransform();
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.restore();
-
   for (const stroke of strokes) {
     for (const path of stroke.paths) {
       paintStroke(context, stroke.tool, path);

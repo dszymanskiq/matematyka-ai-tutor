@@ -90,7 +90,7 @@
   cursor: pointer;
 }
 
-.tools button:enabled:hover {
+.tools button:hover {
   background: #ddeade;
 }
 
@@ -102,11 +102,6 @@
 
 .tools button[aria-pressed="true"]:hover {
   background: #194733;
-}
-
-.tools button:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .sheet {

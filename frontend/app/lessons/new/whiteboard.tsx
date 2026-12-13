@@ -10,7 +10,7 @@ import {
 import {
   ERASER_WIDTH,
   paintStroke,
-  redrawBoard,
+  paintStrokes,
   type Point,
   type Stroke,
   type Tool,
@@ -36,24 +36,23 @@ export default function Whiteboard() {
     path: Point[] | null;
   } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
-  const [canUndo, setCanUndo] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
 
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
       const bounds = canvas.getBoundingClientRect();
       canvas.width = Math.round(bounds.width * ratio);
       canvas.height = Math.round(bounds.height * ratio);
-      canvas.getContext("2d")?.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
+      paintStrokes(context, strokes.current);
       const current = active.current?.stroke;
-      redrawBoard(
-        canvas,
-        current ? [...strokes.current, current] : strokes.current,
-      );
+      if (current) paintStrokes(context, [current]);
     };
 
     const observer = new ResizeObserver(resize);
@@ -140,17 +139,7 @@ export default function Whiteboard() {
     if (event.type === "pointerup") extendStroke(event);
     strokes.current.push(current.stroke);
     active.current = null;
-    setCanUndo(true);
     updateEraserArea(null);
-  }
-
-  function undo() {
-    const canvas = canvasRef.current;
-    if (!canvas || active.current) return;
-
-    strokes.current.pop();
-    redrawBoard(canvas, strokes.current);
-    setCanUndo(strokes.current.length > 0);
   }
 
   return (
@@ -175,15 +164,6 @@ export default function Whiteboard() {
             onClick={() => selectTool("eraser")}
           >
             <LessonIcon name="eraser" />
-          </button>
-          <button
-            type="button"
-            aria-label="Undo"
-            title="Undo"
-            disabled={!canUndo}
-            onClick={undo}
-          >
-            <LessonIcon name="undo" />
           </button>
         </div>
         <Link

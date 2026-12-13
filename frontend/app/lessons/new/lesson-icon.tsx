@@ -12,7 +12,6 @@ const icons = {
       <path d="m5 11 8 8M7 21h15" />
     </>
   ),
-  undo: <path d="M3 10h11a7 7 0 0 1 7 7v2M8 5l-5 5 5 5" />,
 };
 
 export default function LessonIcon({ name }: { name: keyof typeof icons }) {
