@@ -18,20 +18,25 @@ import {
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
 
-function boardPoint(event: PointerEvent, bounds: DOMRect): Point {
-  return {
-    x: Math.max(0, Math.min(event.clientX - bounds.left, bounds.width)),
-    y: Math.max(0, Math.min(event.clientY - bounds.top, bounds.height)),
-  };
+function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
+  const x = event.clientX - bounds.left;
+  const y = event.clientY - bounds.top;
+  if (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) return null;
+
+  return { x, y };
 }
 
 export default function Whiteboard() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const eraserAreaRef = useRef<HTMLDivElement>(null);
   const strokes = useRef<Stroke[]>([]);
-  const active = useRef<{ pointerId: number; stroke: Stroke } | null>(null);
+  const active = useRef<{
+    pointerId: number;
+    stroke: Stroke;
+    path: Point[] | null;
+  } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
-  const [strokeCount, setStrokeCount] = useState(0);
+  const [canUndo, setCanUndo] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -57,24 +62,14 @@ export default function Whiteboard() {
     return () => observer.disconnect();
   }, []);
 
-  function updateEraserArea(
-    event: ReactPointerEvent<HTMLCanvasElement>,
-    bounds: DOMRect,
-  ) {
+  function updateEraserArea(point: Point | null) {
     const area = eraserAreaRef.current;
     if (!area) return;
 
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    area.hidden = x < 0 || y < 0 || x >= bounds.width || y >= bounds.height;
-    if (!area.hidden) {
-      area.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+    area.hidden = point === null;
+    if (point) {
+      area.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -50%)`;
     }
-  }
-
-  function hideEraserArea() {
-    const area = eraserAreaRef.current;
-    if (area) area.hidden = true;
   }
 
   function selectTool(nextTool: Tool) {
@@ -88,13 +83,18 @@ export default function Whiteboard() {
     const context = canvas.getContext("2d");
     if (!context) return;
 
-    const bounds = canvas.getBoundingClientRect();
-    const point = boardPoint(event.nativeEvent, bounds);
-    const stroke = { tool, points: [point] };
+    const point = boardPoint(event.nativeEvent, canvas.getBoundingClientRect());
+    if (!point) return;
+
+    const path = [point];
     canvas.setPointerCapture(event.pointerId);
-    active.current = { pointerId: event.pointerId, stroke };
-    if (tool === "eraser") updateEraserArea(event, bounds);
-    paintStroke(context, tool, stroke.points);
+    active.current = {
+      pointerId: event.pointerId,
+      stroke: { tool, paths: [path] },
+      path,
+    };
+    if (tool === "eraser") updateEraserArea(point);
+    paintStroke(context, tool, path);
   }
 
   function extendStroke(event: ReactPointerEvent<HTMLCanvasElement>) {
@@ -107,16 +107,29 @@ export default function Whiteboard() {
 
     const bounds = canvas.getBoundingClientRect();
     const samples = event.nativeEvent.getCoalescedEvents?.();
-    const { points, tool } = current.stroke;
-    if (tool === "eraser") updateEraserArea(event, bounds);
+    const { tool, paths } = current.stroke;
+    if (tool === "eraser")
+      updateEraserArea(boardPoint(event.nativeEvent, bounds));
 
     for (const sample of samples?.length ? samples : [event.nativeEvent]) {
       const next = boardPoint(sample, bounds);
-      const previous = points[points.length - 1];
-      if (next.x === previous.x && next.y === previous.y) continue;
+      if (!next) {
+        current.path = null;
+        continue;
+      }
 
+      const path = current.path;
+      if (!path) {
+        current.path = [next];
+        paths.push(current.path);
+        paintStroke(context, tool, current.path);
+        continue;
+      }
+
+      const previous = path[path.length - 1];
+      if (next.x === previous.x && next.y === previous.y) continue;
       paintStroke(context, tool, [previous, next]);
-      points.push(next);
+      path.push(next);
     }
   }
 
@@ -127,8 +140,8 @@ export default function Whiteboard() {
     if (event.type === "pointerup") extendStroke(event);
     strokes.current.push(current.stroke);
     active.current = null;
-    setStrokeCount(strokes.current.length);
-    hideEraserArea();
+    setCanUndo(true);
+    updateEraserArea(null);
   }
 
   function undo() {
@@ -137,7 +150,7 @@ export default function Whiteboard() {
 
     strokes.current.pop();
     redrawBoard(canvas, strokes.current);
-    setStrokeCount(strokes.current.length);
+    setCanUndo(strokes.current.length > 0);
   }
 
   return (
@@ -167,7 +180,7 @@ export default function Whiteboard() {
             type="button"
             aria-label="Undo"
             title="Undo"
-            disabled={strokeCount === 0}
+            disabled={!canUndo}
             onClick={undo}
           >
             <LessonIcon name="undo" />
@@ -188,7 +201,6 @@ export default function Whiteboard() {
           ref={canvasRef}
           aria-label="Drawing area"
           onPointerDown={startStroke}
-          onPointerLeave={hideEraserArea}
           onPointerMove={extendStroke}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}

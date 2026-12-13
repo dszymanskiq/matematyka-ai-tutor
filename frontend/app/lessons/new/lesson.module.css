@@ -1,8 +1,6 @@
 .lesson {
   display: flex;
   height: 100dvh;
-  max-width: none;
-  padding: 0;
 }
 
 .whiteboard {

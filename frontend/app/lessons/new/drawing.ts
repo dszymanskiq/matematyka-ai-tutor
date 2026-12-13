@@ -1,6 +1,6 @@
 export type Tool = "pen" | "eraser";
 export type Point = { x: number; y: number };
-export type Stroke = { tool: Tool; points: Point[] };
+export type Stroke = { tool: Tool; paths: Point[][] };
 
 export const ERASER_WIDTH = 22;
 
@@ -48,6 +48,8 @@ export function redrawBoard(
   context.restore();
 
   for (const stroke of strokes) {
-    paintStroke(context, stroke.tool, stroke.points);
+    for (const path of stroke.paths) {
+      paintStroke(context, stroke.tool, path);
+    }
   }
 }
