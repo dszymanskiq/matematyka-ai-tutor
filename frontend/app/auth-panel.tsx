@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 type Account = {
@@ -131,7 +132,15 @@ export default function AuthPanel() {
         <>
           <h2>{account.name}</h2>
           <p>{account.email}</p>
-          <button type="button" disabled={pending} onClick={signOut}>
+          <Link className="start-lesson" href="/lessons/new" prefetch={false}>
+            Start a new lesson
+          </Link>
+          <button
+            className="sign-out"
+            type="button"
+            disabled={pending}
+            onClick={signOut}
+          >
             {pending ? "Signing out…" : "Sign out"}
           </button>
         </>

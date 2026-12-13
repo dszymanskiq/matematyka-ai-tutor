@@ -7,12 +7,12 @@
 
 body {
   margin: 0;
-  padding: clamp(2rem, 12vh, 8rem) 1.5rem;
 }
 
 main {
   max-width: 46rem;
   margin-inline: auto;
+  padding: clamp(2rem, 12vh, 8rem) 1.5rem;
 }
 
 h1 {
@@ -78,6 +78,29 @@ a {
 .account-panel button:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.account-panel .start-lesson {
+  padding: 1rem 1.25rem;
+  border-radius: 0.4rem;
+  background: #235d46;
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+
+.account-panel .start-lesson:hover {
+  background: #194733;
+}
+
+.account-panel .sign-out {
+  border-color: transparent;
+  background: transparent;
+  color: #235d46;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .account-error {
