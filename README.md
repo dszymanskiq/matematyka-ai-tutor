@@ -12,6 +12,8 @@ docker compose up --build --wait
 
 Open the app at [http://localhost:3000](http://localhost:3000).
 Compose starts PostgreSQL, and Laravel applies its migrations at startup.
+To create a demo account, set `DEMO_EMAIL` and `DEMO_PASSWORD` in the root
+`.env` before starting Compose. Each email is seeded once.
 
 ## Project layout
 

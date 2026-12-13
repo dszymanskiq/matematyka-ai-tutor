@@ -31,3 +31,55 @@ a {
   color: #235d46;
   text-underline-offset: 0.2em;
 }
+
+.account-panel,
+.account-panel form {
+  display: grid;
+  gap: 1rem;
+}
+
+.account-panel {
+  max-width: 24rem;
+  margin-bottom: 2rem;
+}
+
+.account-panel h2,
+.account-panel p {
+  margin: 0;
+}
+
+.account-panel label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.account-panel input,
+.account-panel button {
+  padding: 0.65rem 0.8rem;
+  border: 1px solid #72857a;
+  border-radius: 0.4rem;
+  font: inherit;
+}
+
+.account-panel input {
+  min-width: 0;
+  background: #fff;
+  color: inherit;
+}
+
+.account-panel button {
+  justify-self: start;
+  background: #235d46;
+  color: #fff;
+  cursor: pointer;
+}
+
+.account-panel button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.account-error {
+  color: #8a3029;
+}
