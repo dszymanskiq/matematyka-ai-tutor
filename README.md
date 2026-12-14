@@ -4,13 +4,18 @@ A voice-first math tutor with an interactive whiteboard.
 
 ## Run locally
 
-Set `DEMO_EMAIL` and `DEMO_PASSWORD` in the root `.env` to create a demo account.
-Start [Ollama](https://ollama.com/) and pull the default chat model, or use the
-[OpenRouter settings](#openrouter) below.
+Configure DeepSeek through OpenRouter in the root `.env`.
 
-```sh
-ollama pull qwen3:1.7b
+```dotenv
+TUTOR_OPENAI_BASE_URL=https://openrouter.ai/api/v1
+TUTOR_OPENAI_API_KEY=your_openrouter_key
+TUTOR_MODEL=deepseek/deepseek-v4.1-flash-1017
+TUTOR_OPENROUTER_PROVIDERS='["together"]'
 ```
+
+DeepSeek uses low reasoning effort and defaults to Together on OpenRouter.
+Set `TUTOR_OPENROUTER_PROVIDERS='["together","makora"]'` to allow Makora as a fallback.
+Set `DEMO_EMAIL` and `DEMO_PASSWORD` in `.env` to create a demo account.
 
 Docker installs Vosk Small PL for speech recognition. For Polish playback,
 accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
@@ -29,32 +34,27 @@ turn. The browser streams speech to Vosk. Phonon speaks completed sentences as
 the chat model writes the rest of the reply.
 The full conversation stays in the lesson tab and is sent with each turn.
 
-Set `OLLAMA_URL` if Ollama is reachable from Docker at an address other than
-`http://host.docker.internal:11434`. When running Next.js outside Docker, set
-`LARAVEL_URL` and `TUTOR_URL` to the corresponding service URLs.
+When running Next.js outside Docker, set `LARAVEL_URL` and `TUTOR_URL` to the
+corresponding service URLs.
 
 For the Polish male voice Michał, save the official
 [voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
 as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal`
 in `.env`.
 
-## OpenRouter
+## Other model endpoints
 
-For DeepSeek through Together, set the following values in `.env`.
+For a local model, start [Ollama](https://ollama.com/), run `ollama pull qwen3:1.7b`,
+set `TUTOR_MODEL=qwen3:1.7b`, and leave `TUTOR_OPENAI_BASE_URL` empty.
+Override `OLLAMA_URL` if Ollama is reachable at a different address than
+`http://host.docker.internal:11434` from Docker.
 
-```dotenv
-TUTOR_OPENAI_BASE_URL=https://openrouter.ai/api/v1
-TUTOR_OPENAI_API_KEY=your_openrouter_key
-TUTOR_MODEL=deepseek/deepseek-v4.1-flash-1017
-TUTOR_OPENROUTER_PROVIDERS='["together"]'
-```
+For another OpenAI-compatible endpoint, set `TUTOR_OPENAI_BASE_URL` and
+`TUTOR_MODEL`, provide `TUTOR_OPENAI_API_KEY` if required, and leave
+`TUTOR_OPENROUTER_PROVIDERS` empty.
 
-DeepSeek uses low reasoning effort and defaults to Together on OpenRouter.
-Set `TUTOR_OPENROUTER_PROVIDERS='["together","makora"]'` to allow Makora as a fallback.
-
-For another OpenAI-compatible endpoint, set its URL and model and leave
-`TUTOR_OPENROUTER_PROVIDERS` empty. The chat model receives the transcript and lesson
-history. Voice detection, transcription, and playback run locally.
+The chat model receives the transcript and lesson history. Voice detection,
+transcription, and playback run locally.
 
 ## Project layout
 
