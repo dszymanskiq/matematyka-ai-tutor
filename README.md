@@ -2,21 +2,61 @@
 
 A voice-first math tutor with an interactive whiteboard.
 
-## Run locally
+## Run with Docker
 
-Configure DeepSeek through OpenRouter in the root `.env`.
+1. Copy [`.env.example`](.env.example) to `.env` in the repository root.
+2. Set `DEMO_EMAIL` and `DEMO_PASSWORD` to create a demo account, then use a [model configuration example](#model-configuration) to connect your model.
+3. [Download Phonon](#voice) to enable spoken replies.
+
+Start the services from the repository root.
+
+```sh
+docker compose up --build --wait
+```
+
+Open [http://localhost:3000](http://localhost:3000), sign in, and start a
+lesson. Allow microphone access and pause after speaking to give the tutor a
+turn.
+
+When running Next.js outside Docker, set `LARAVEL_URL` and `TUTOR_URL` to the
+corresponding service URLs.
+
+## Model configuration
+
+### OpenAI-compatible endpoint
+
+Use the base URL and model identifier from your provider. For example,
+OpenRouter uses `https://openrouter.ai/api/v1` as its base URL.
 
 ```dotenv
 TUTOR_PROVIDER=openai
-TUTOR_OPENAI_BASE_URL=https://openrouter.ai/api/v1
-TUTOR_OPENAI_API_KEY=your_openrouter_key
-TUTOR_MODEL=deepseek/deepseek-v4.1-flash-1017
-TUTOR_OPENROUTER_PROVIDERS='["together"]'
+TUTOR_OPENAI_BASE_URL=https://your-provider.example/v1
+TUTOR_OPENAI_API_KEY=your_api_key
+TUTOR_MODEL=your_model_id
 ```
 
-DeepSeek uses low reasoning effort and defaults to Together on OpenRouter.
-Set `TUTOR_OPENROUTER_PROVIDERS='["together","makora"]'` to allow Makora as a fallback.
-Set `DEMO_EMAIL` and `DEMO_PASSWORD` in `.env` to create a demo account.
+Set `TUTOR_OPENAI_API_KEY` if the endpoint requires it. OpenRouter also accepts
+an optional `TUTOR_OPENROUTER_PROVIDERS` JSON array of provider slugs in priority
+order. Leave it empty for other endpoints.
+
+### Ollama
+
+Start [Ollama](https://ollama.com/) and pull the model you want to use. Set
+`OLLAMA_MODEL` to the name you pulled and `OLLAMA_URL` to an address reachable
+from Docker.
+
+```dotenv
+TUTOR_PROVIDER=ollama
+OLLAMA_URL=http://host.docker.internal:11434
+OLLAMA_MODEL=your_model_name
+```
+
+Both configurations can stay in `.env`. Change `TUTOR_PROVIDER` and run
+`docker compose up -d --wait tutor` to apply the change.
+
+The configured chat model receives the transcript and lesson history.
+
+## Voice
 
 Docker installs Vosk Small PL for speech recognition. For Polish playback,
 accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
@@ -26,39 +66,17 @@ accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
 hf auth login
 hf download gradium/phonon-40m-pl --local-dir models/phonon \
   --include config.json tokenizer.json default-voice.safetensors model.q8.gguf
-docker compose up --build --wait
 ```
 
-Open [http://localhost:3000](http://localhost:3000), sign in, and start a
-lesson. Allow microphone access and pause after speaking to give the tutor a
-turn. The browser streams speech to Vosk. Phonon speaks completed sentences as
-the chat model writes the rest of the reply.
-The full conversation stays in the lesson tab and is sent with each turn.
-
-When running Next.js outside Docker, set `LARAVEL_URL` and `TUTOR_URL` to the
-corresponding service URLs.
+The browser detects speech and streams it to Vosk for local transcription.
+Phonon synthesizes each completed sentence locally as the model writes the rest
+of the reply. The full conversation stays in the lesson tab and is sent with
+each turn.
 
 For the Polish male voice Michał, save the official
 [voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
 as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal`
 in `.env`.
-
-## Other model endpoints
-
-For a local model, start [Ollama](https://ollama.com/), run `ollama pull qwen3:1.7b`,
-and set `TUTOR_PROVIDER=ollama` and `OLLAMA_MODEL=qwen3:1.7b`.
-Override `OLLAMA_URL` if Ollama is reachable at a different address than
-`http://host.docker.internal:11434` from Docker.
-
-For another OpenAI-compatible endpoint, set `TUTOR_PROVIDER=openai`,
-`TUTOR_OPENAI_BASE_URL`, and `TUTOR_MODEL`. Provide `TUTOR_OPENAI_API_KEY` if
-required and leave `TUTOR_OPENROUTER_PROVIDERS` empty.
-
-Keep both configurations in `.env` and change `TUTOR_PROVIDER` to switch.
-Run `docker compose up -d --wait tutor` to apply the change.
-
-The chat model receives the transcript and lesson history. Voice detection,
-transcription, and playback run locally.
 
 ## Project layout
 
