@@ -25,7 +25,8 @@ docker compose up --build --wait
 
 Open [http://localhost:3000](http://localhost:3000), sign in, and start a
 lesson. Allow microphone access and pause after speaking to give the tutor a
-turn. The browser streams speech to Vosk and plays Phonon audio as it arrives.
+turn. The browser streams speech to Vosk. Phonon speaks completed sentences as
+the chat model writes the rest of the reply.
 The full conversation stays in the lesson tab and is sent with each turn.
 
 Set `OLLAMA_URL` if Ollama is reachable from Docker at an address other than

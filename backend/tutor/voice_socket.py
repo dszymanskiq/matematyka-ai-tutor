@@ -1,12 +1,14 @@
 import asyncio
 import logging
 import os
+import re
+from contextlib import aclosing
 from typing import Annotated, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
 from httpx import AsyncClient, HTTPError
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from ollama import ResponseError
 from openai import OpenAIError
 from ptts import TTS
@@ -21,10 +23,11 @@ instructions = SystemMessage(
     "Jesteś korepetytorem matematyki prowadzącym rozmowę głosową. "
     "Na początku lekcji krótko się przywitaj i zapytaj ucznia, czego chce się nauczyć. "
     "Odpowiadaj bezpośrednio, krótko i w języku ucznia. "
-    "Używaj słów zamiast symboli matematycznych. "
+    "Mów pełnymi zdaniami, bez skrótów i symboli matematycznych. "
     "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
 )
 lesson_start = HumanMessage("Zaczynamy lekcję.")
+sentence_end = re.compile(r"""[.!?…]+[”’"»)]*(?=\s)""")
 
 
 class LessonMessage(BaseModel):
@@ -62,6 +65,67 @@ async def send_speech(socket: WebSocket, voice: TTS, reply: str) -> None:
         await run_in_threadpool(chunks.close)
 
 
+async def speak_sentences(socket: WebSocket, voice: TTS, sentences: asyncio.Queue[str | None]) -> bool:
+    try:
+        while (sentence := await sentences.get()) is not None:
+            async with socket.app.state.voice_lock:
+                await send_speech(socket, voice, sentence)
+    except (OSError, RuntimeError, ValueError):
+        logger.exception("Could not synthesize the tutor reply.")
+        return False
+    return True
+
+
+async def stream_reply(
+    socket: WebSocket,
+    tutor: BaseChatModel,
+    turn: int,
+    messages: list[BaseMessage],
+    transcript: str | None,
+) -> None:
+    voice = socket.app.state.voice
+    sentences: asyncio.Queue[str | None] = asyncio.Queue()
+    speech = None
+    if voice is not None:
+        await socket.send_json({"type": "audio", "turn": turn, "sampleRate": voice.sample_rate})
+        speech = asyncio.create_task(speak_sentences(socket, voice, sentences))
+
+    parts = []
+    pending = ""
+    try:
+        async with aclosing(tutor.astream(messages)) as chunks:
+            async for chunk in chunks:
+                text = chunk.text
+                if not text:
+                    continue
+                parts.append(text)
+                if speech is not None:
+                    pending += text
+                    while boundary := sentence_end.search(pending):
+                        end = boundary.end()
+                        sentences.put_nowait(pending[:end].strip())
+                        pending = pending[end:]
+
+        reply = "".join(parts).strip()
+        if not reply:
+            await send_error(socket, turn, "The tutor did not return a reply.")
+            return
+
+        await socket.send_json({"type": "reply", "turn": turn, "transcript": transcript, "reply": reply})
+        if speech is not None:
+            if pending.strip():
+                sentences.put_nowait(pending.strip())
+            sentences.put_nowait(None)
+            if not await speech:
+                await send_error(socket, turn, "The tutor's voice is unavailable.")
+                return
+        await socket.send_json({"type": "done", "turn": turn})
+    finally:
+        if speech is not None:
+            speech.cancel()
+            await asyncio.gather(speech, return_exceptions=True)
+
+
 async def reply_to_turn(
     socket: WebSocket,
     laravel: AsyncClient,
@@ -81,41 +145,18 @@ async def reply_to_turn(
         access.raise_for_status()
 
         transcript = await run_in_threadpool(recording.finish) if recording else None
-        messages = [instructions, lesson_start]
+        messages: list[BaseMessage] = [instructions, lesson_start]
         messages.extend(
             HumanMessage(item.content) if item.role == "user" else AIMessage(item.content)
             for item in command.history
         )
         if transcript is not None:
             messages.append(HumanMessage(transcript))
-        reply = (await tutor.ainvoke(messages)).text.strip()
-        if not reply:
-            await send_error(socket, turn, "The tutor did not return a reply.")
-            return
+        await stream_reply(socket, tutor, turn, messages, transcript)
     except InvalidRecording as error:
         await send_error(socket, turn, str(error))
-        return
     except (ConnectionError, HTTPError, OpenAIError, ResponseError):
         await send_error(socket, turn, "The tutor is unavailable. Try again shortly.")
-        return
-
-    voice = socket.app.state.voice
-    await socket.send_json({
-        "type": "reply",
-        "turn": turn,
-        "transcript": transcript,
-        "reply": reply,
-        "sampleRate": voice.sample_rate if voice else None,
-    })
-    if voice:
-        try:
-            async with socket.app.state.voice_lock:
-                await send_speech(socket, voice, reply)
-        except (OSError, RuntimeError, ValueError):
-            logger.exception("Could not synthesize the tutor reply.")
-            await send_error(socket, turn, "The tutor's voice is unavailable.")
-            return
-    await socket.send_json({"type": "done", "turn": turn})
 
 
 async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:

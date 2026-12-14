@@ -22,12 +22,12 @@ type ConversationEvents = {
 };
 
 type TutorEvent =
+  | { type: "audio"; turn: number; sampleRate: number }
   | {
       type: "reply";
       turn: number;
       transcript: string | null;
       reply: string;
-      sampleRate: number | null;
     }
   | { type: "done"; turn: number }
   | { type: "error"; turn: number; message: string };
@@ -117,21 +117,26 @@ export async function connectVoice(
     if (event.turn !== turn) return;
 
     switch (event.type) {
+      case "audio":
+        replyRate = event.sampleRate;
+        break;
       case "reply":
         if (event.transcript !== null) {
           history.push({ role: "user", content: event.transcript });
         }
         history.push({ role: "assistant", content: event.reply });
         events.caption(event.reply);
-        replyRate = event.sampleRate;
         if (!replyRate) events.error("The tutor's voice is unavailable.");
         break;
       case "error":
         recording = false;
+        replyRate = null;
+        playback.stop();
         events.error(event.message);
-        playback.finish();
+        events.phase("listening");
         break;
       case "done":
+        replyRate = null;
         playback.finish();
         break;
     }
