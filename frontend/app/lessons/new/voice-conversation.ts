@@ -40,7 +40,7 @@ type TutorEvent =
       transcript: string | null;
       reply: string;
       actions: DrawingAction[];
-      drawing_error?: boolean;
+      drawing_error?: string | null;
     }
   | { type: "done"; turn: number }
   | { type: "error"; turn: number; message: string };
@@ -159,9 +159,8 @@ export async function connectVoice(
         if (event.actions?.length && attachedFrame) {
           void drawReply(event.turn, attachedFrame, event.actions);
         }
-        if (!replyRate) events.error("The tutor's voice is unavailable.");
-        else if (event.drawing_error)
-          events.error("Could not draw the tutor's reply.");
+        if (event.drawing_error) events.error(event.drawing_error);
+        else if (!replyRate) events.error("The tutor's voice is unavailable.");
         break;
       case "error":
         if (speech === "recording") speech = "discarding";

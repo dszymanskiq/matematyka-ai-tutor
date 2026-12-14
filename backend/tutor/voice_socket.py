@@ -39,7 +39,8 @@ instructions = SystemMessage(
     'Write labels with {"type":"text","at":[80,70],"value":"Label","size":24} or '
     '{"type":"latex","at":[80,70],"value":"\\\\frac{1}{2}","size":24}. '
     "Label positions are top left. Use LaTeX without dollar delimiters. "
-    "Keep drawings concise and within the visible board. Never use HTML or code."
+    "Use only as many points as the drawing needs, and omit optional style settings when defaults work. "
+    "Keep drawings within the visible board. Never use HTML or code."
 )
 lesson_start = HumanMessage("Zaczynamy lekcję.")
 sentence_end = re.compile(r"""[.!?…]+[”’"»)]*(?=\s)""")
@@ -137,13 +138,15 @@ async def stream_reply(
     pending = ""
     spoken_chars = 0
     say_closed = False
-    truncated = False
+    finish_reason = None
     try:
         async with aclosing(tutor.astream(messages)) as chunks:
             async for chunk in chunks:
-                reason = chunk.response_metadata.get("finish_reason") or chunk.response_metadata.get("done_reason")
-                if reason == "length":
-                    truncated = True
+                finish_reason = (
+                    chunk.response_metadata.get("finish_reason")
+                    or chunk.response_metadata.get("done_reason")
+                    or finish_reason
+                )
                 text = chunk.text
                 if not text:
                     continue
@@ -163,30 +166,35 @@ async def stream_reply(
                         sentences.put_nowait(pending.strip())
                         pending = ""
 
-        drawing_error = False
+        drawing_error = None
         try:
             reply = parse_reply(response)
         except ValidationError as error:
             logger.warning(
-                "Invalid tutor reply in turn %s (%s, %s characters).",
-                turn, error.errors(include_input=False)[0]["type"], len(response),
+                "Invalid tutor reply in turn %s (%s, %s characters, finish=%s).",
+                turn, error.errors(include_input=False)[0]["type"], len(response), finish_reason,
             )
             say, complete = streamed_say(response)
             if not complete or not 0 < len(say.strip()) <= 2000:
                 message = (
                     "The tutor reached its token limit. Try a simpler request."
-                    if truncated else "The tutor returned an invalid reply."
+                    if finish_reason == "length" else "The tutor returned an invalid reply."
                 )
                 await send_error(socket, turn, message)
                 return
             reply = TutorReply(say=say, actions=[])
-            drawing_error = True
+            drawing_error = (
+                "The tutor reached its token limit before finishing the drawing."
+                if finish_reason == "length" else "Could not draw the tutor's reply."
+            )
 
         actions = reply.drawing_on(board_size)
+        if reply.actions and not actions:
+            drawing_error = "Could not place the tutor's drawing on the board."
         await socket.send_json({
             "type": "reply", "turn": turn, "transcript": transcript, "reply": reply.say,
             "actions": [action.model_dump(mode="json") for action in actions],
-            "drawing_error": drawing_error or bool(reply.actions and not actions),
+            "drawing_error": drawing_error,
         })
         if speech is not None:
             pending += reply.say[spoken_chars:]
