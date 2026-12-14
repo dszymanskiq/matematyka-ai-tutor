@@ -6,9 +6,11 @@ and use the board for notes and sketches.
 ## Run with Docker
 
 1. Copy [`.env.example`](.env.example) to `.env` in the repository root.
-2. Set `DEMO_EMAIL` and `DEMO_PASSWORD` to create a demo account, then use a [model configuration example](#model-configuration) to connect your model.
-3. For spoken replies, [accept the Phonon terms and get a read token](#voice),
-   then run `docker compose run --rm phonon-setup`.
+2. Set `DEMO_EMAIL` and `DEMO_PASSWORD` to create a demo account.
+3. Use a [model configuration example](#model-configuration) to connect your model.
+4. For spoken replies, [accept the Phonon terms and get a read token](#voice),
+   then run `docker compose run --rm phonon-setup`. This step is optional for
+   text replies.
 
 Start the services from the repository root.
 
@@ -53,7 +55,9 @@ OLLAMA_MODEL=your_model_name
 Both configurations can stay in `.env`. Change `TUTOR_PROVIDER` and run
 `docker compose up -d --wait tutor` to apply the change.
 
-The configured chat model receives the transcript and lesson history.
+The lesson tab keeps conversation history in memory, and reloading the lesson
+clears it. For each reply, the configured model receives the history and any new
+speech transcript.
 
 ## Voice
 
@@ -73,8 +77,7 @@ the downloaded model.
 
 The browser detects speech and streams it to Vosk for local transcription.
 Phonon synthesizes each completed sentence locally as the model writes the rest
-of the reply. The full conversation stays in the lesson tab and is sent with
-each turn.
+of the reply.
 
 For the Polish male voice Michał, save the official
 [voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
@@ -83,8 +86,9 @@ in `.env`.
 
 ## Frontend development
 
-When running Next.js outside Docker, set `LARAVEL_URL` and `TUTOR_URL` in
-`frontend/.env.local` to service URLs reachable from your machine.
+The default Compose configuration publishes only the frontend port. To run
+Next.js on the host, make Laravel and FastAPI reachable from your machine and
+set `LARAVEL_URL` and `TUTOR_URL` to their URLs in `frontend/.env.local`.
 
 ## Project layout
 
