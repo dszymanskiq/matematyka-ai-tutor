@@ -72,6 +72,21 @@ services:
       timeout: 3s
       retries: 10
 
+  phonon-setup:
+    image: python:3.13-slim
+    profiles: [setup]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - ${PHONON_MODEL_DIR:-./models/phonon}:/models/phonon
+      - ./backend/tutor/download_phonon.py:/download_phonon.py:ro
+    command:
+      - sh
+      - -ec
+      - |
+        python -m pip install --disable-pip-version-check --root-user-action=ignore --quiet huggingface-hub==2.7.0
+        exec python /download_phonon.py
+
 volumes:
   laravel_data:
   postgres_data:

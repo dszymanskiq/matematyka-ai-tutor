@@ -61,13 +61,17 @@ The configured chat model receives the transcript and lesson history.
 
 Docker installs Vosk Small PL for speech recognition. For Polish playback,
 accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
-(CC BY-NC 4.0) and download the voice with the Hugging Face CLI.
+(CC BY-NC 4.0) and create a [Hugging Face read token](https://huggingface.co/settings/tokens).
+Run the one-time setup and paste the token when prompted.
 
 ```sh
-hf auth login
-hf download gradium/phonon-40m-pl --local-dir models/phonon \
-  --include config.json tokenizer.json default-voice.safetensors model.q8.gguf
+docker compose run --rm phonon-setup
 ```
+
+Docker downloads the model to `PHONON_MODEL_DIR`, which defaults to
+`./models/phonon`. For non-interactive setup, provide `HF_TOKEN` in `.env`.
+If the tutor is already running, run `docker compose restart tutor` to load
+the downloaded model.
 
 The browser detects speech and streams it to Vosk for local transcription.
 Phonon synthesizes each completed sentence locally as the model writes the rest
