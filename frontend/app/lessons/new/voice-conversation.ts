@@ -6,8 +6,7 @@ export type LessonMessage = {
   content: string;
 };
 
-type SpokenReply = { reply: string; audio: string | null };
-type Turn = SpokenReply & { transcript: string };
+type Turn = { transcript: string | null; reply: string; audio: string | null };
 export type VoicePhase =
   | "opening"
   | "audio-blocked"
@@ -25,7 +24,7 @@ type ConversationEvents = {
 const sampleRate = 16_000;
 const maxTurnSamples = 24 * sampleRate;
 
-async function readReply<T>(response: Response): Promise<T> {
+async function readTurn(response: Response): Promise<Turn> {
   if (response.status === 401 || response.status === 419) {
     throw new Error("Your session expired. Go back and sign in again.");
   }
@@ -71,7 +70,7 @@ export async function connectVoice(
     { once: true },
   );
 
-  async function play(reply: SpokenReply, request: AbortController) {
+  async function play(reply: Turn, request: AbortController) {
     if (request.signal.aborted) return;
     events.caption(reply.reply);
     if (!reply.audio) {
@@ -113,16 +112,10 @@ export async function connectVoice(
     return input;
   }
 
-  const [input, { MicVAD, utils }, csrf, greeting] = await Promise.all([
+  const [input, { MicVAD, utils }, csrf] = await Promise.all([
     openMicrophone(),
     import("@ricky0123/vad-web"),
     csrfToken(signal),
-    history.length === 0
-      ? fetch("/api/tutor/greeting", {
-          headers: { Accept: "application/json" },
-          signal,
-        }).then(readReply<SpokenReply>)
-      : null,
   ]);
   signal.throwIfAborted();
   if (context.state !== "running") {
@@ -132,9 +125,9 @@ export async function connectVoice(
     events.phase("opening");
   }
 
-  async function sendTurn(samples: Float32Array) {
+  async function sendTurn(samples?: Float32Array) {
     if (signal.aborted) return;
-    if (samples.length > maxTurnSamples) {
+    if (samples && samples.length > maxTurnSamples) {
       events.error("That turn was too long. Try a shorter explanation.");
       events.phase("listening");
       return;
@@ -145,12 +138,14 @@ export async function connectVoice(
     events.phase("thinking");
 
     const body = new FormData();
-    const recording = utils.encodeWAV(samples, 1, sampleRate, 1, 16);
-    body.set(
-      "recording",
-      new Blob([recording], { type: "audio/wav" }),
-      "turn.wav",
-    );
+    if (samples) {
+      const recording = utils.encodeWAV(samples, 1, sampleRate, 1, 16);
+      body.set(
+        "recording",
+        new Blob([recording], { type: "audio/wav" }),
+        "turn.wav",
+      );
+    }
     body.set("history", JSON.stringify(history));
 
     try {
@@ -160,13 +155,13 @@ export async function connectVoice(
         body,
         signal: request.signal,
       });
-      const reply = await readReply<Turn>(response);
+      const reply = await readTurn(response);
       if (request.signal.aborted) return;
 
-      history.push(
-        { role: "user", content: reply.transcript },
-        { role: "assistant", content: reply.reply },
-      );
+      if (reply.transcript !== null) {
+        history.push({ role: "user", content: reply.transcript });
+      }
+      history.push({ role: "assistant", content: reply.reply });
       await play(reply, request);
     } catch (error) {
       if (request.signal.aborted) return;
@@ -179,8 +174,6 @@ export async function connectVoice(
     }
   }
 
-  const opening = new AbortController();
-  pending = opening;
   const vad = await MicVAD.new({
     model: "v5",
     baseAssetPath: "/vad/",
@@ -215,12 +208,9 @@ export async function connectVoice(
   }
   signal.throwIfAborted();
 
-  if (opening.signal.aborted) return;
-  if (greeting) {
-    history.push({ role: "assistant", content: greeting.reply });
-    await play(greeting, opening);
+  if (history.length === 0) {
+    await sendTurn();
   } else {
     events.phase("listening");
   }
-  if (pending === opening) pending = undefined;
 }

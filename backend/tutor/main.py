@@ -30,10 +30,12 @@ logger = logging.getLogger(__name__)
 
 instructions = SystemMessage(
     "Jesteś korepetytorem matematyki prowadzącym rozmowę głosową. "
+    "Na początku lekcji krótko się przywitaj i zapytaj ucznia, czego chce się nauczyć. "
     "Odpowiadaj bezpośrednio, krótko i w języku ucznia. "
     "Używaj słów zamiast symboli matematycznych. "
     "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
 )
+lesson_start = HumanMessage("Zaczynamy lekcję.")
 
 
 def openrouter_providers() -> list[str]:
@@ -104,13 +106,10 @@ class Message(BaseModel):
     content: Annotated[str, StringConstraints(min_length=1)]
 
 
-class SpokenReply(BaseModel):
+class Turn(BaseModel):
+    transcript: str | None
     reply: str
     audio: str | None
-
-
-class Turn(SpokenReply):
-    transcript: str
 
 
 history_validator = TypeAdapter(list[Message])
@@ -135,8 +134,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.voice = load_voice(model_path)
         except (OSError, RuntimeError, ValueError):
             logger.exception("Could not load the local Phonon voice.")
-    welcome = "Cześć! Czym zajmiemy się dzisiaj?"
-    app.state.greeting = SpokenReply(reply=welcome, audio=reply_audio(app.state.voice, welcome))
     yield
 
 
@@ -148,15 +145,10 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/greeting")
-async def greeting(request: Request) -> SpokenReply:
-    return request.app.state.greeting
-
-
 @app.post("/turns")
 def turn(
     request: Request,
-    recording: Annotated[UploadFile, File()],
+    recording: Annotated[UploadFile | None, File()] = None,
     history: Annotated[str, Form()] = "[]",
 ) -> Turn:
     try:
@@ -164,20 +156,25 @@ def turn(
     except ValidationError as error:
         raise HTTPException(422, "Invalid conversation history.") from error
 
-    recording_bytes = recording.file.read(MAX_RECORDING_BYTES + 1)
-    if len(recording_bytes) > MAX_RECORDING_BYTES:
-        raise HTTPException(422, "The recording is too large.")
-    try:
-        transcript = transcribe(request.app.state.recognizer, recording_bytes)
-    except InvalidRecording as error:
-        raise HTTPException(422, str(error)) from error
+    transcript = None
+    if recording is not None:
+        recording_bytes = recording.file.read(MAX_RECORDING_BYTES + 1)
+        if len(recording_bytes) > MAX_RECORDING_BYTES:
+            raise HTTPException(422, "The recording is too large.")
+        try:
+            transcript = transcribe(request.app.state.recognizer, recording_bytes)
+        except InvalidRecording as error:
+            raise HTTPException(422, str(error)) from error
+    elif previous:
+        raise HTTPException(422, "A recording is required after the lesson starts.")
 
-    messages = [instructions]
+    messages = [instructions, lesson_start]
     messages.extend(
         HumanMessage(item.content) if item.role == "user" else AIMessage(item.content)
         for item in previous
     )
-    messages.append(HumanMessage(transcript))
+    if transcript is not None:
+        messages.append(HumanMessage(transcript))
 
     try:
         reply = tutor.invoke(messages).text.strip()
