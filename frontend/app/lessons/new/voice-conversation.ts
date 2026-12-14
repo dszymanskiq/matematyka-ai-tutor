@@ -8,7 +8,13 @@ type Message = {
 
 type SpokenReply = { reply: string; audio: string | null };
 type Turn = SpokenReply & { transcript: string };
-export type VoicePhase = "listening" | "hearing" | "thinking" | "speaking";
+export type VoicePhase =
+  | "opening"
+  | "audio-blocked"
+  | "listening"
+  | "hearing"
+  | "thinking"
+  | "speaking";
 
 type ConversationEvents = {
   phase: (phase: VoicePhase) => void;
@@ -34,17 +40,10 @@ async function readReply<T>(response: Response): Promise<T> {
 }
 
 export async function connectVoice(
+  context: AudioContext,
   signal: AbortSignal,
   events: ConversationEvents,
 ) {
-  if (
-    !navigator.mediaDevices?.getUserMedia ||
-    typeof AudioContext === "undefined"
-  ) {
-    throw new Error("Voice is unavailable in this browser.");
-  }
-
-  const context = new AudioContext();
   const history: Message[] = [];
   let stream: MediaStream | undefined;
   let microphone: MicVAD | undefined;
@@ -121,8 +120,7 @@ export async function connectVoice(
     return input;
   }
 
-  const [, input, { MicVAD, utils }, csrf, greeting] = await Promise.all([
-    context.resume(),
+  const [input, { MicVAD, utils }, csrf, greeting] = await Promise.all([
     openMicrophone(),
     import("@ricky0123/vad-web"),
     csrfToken(signal),
@@ -132,6 +130,12 @@ export async function connectVoice(
     }).then(readReply<SpokenReply>),
   ]);
   signal.throwIfAborted();
+  if (context.state !== "running") {
+    events.phase("audio-blocked");
+    await context.resume();
+    signal.throwIfAborted();
+    events.phase("opening");
+  }
 
   async function sendTurn(samples: Float32Array) {
     if (signal.aborted) return;

@@ -122,7 +122,7 @@ export default function Whiteboard({ children }: { children: ReactNode }) {
   return (
     <section className={styles.whiteboard} aria-label="Whiteboard">
       <header className={styles.toolbar}>
-        <h1>AI Tutor</h1>
+        {children}
         <div className={styles.tools} role="group" aria-label="Drawing tools">
           <button
             type="button"
@@ -153,21 +153,18 @@ export default function Whiteboard({ children }: { children: ReactNode }) {
           <span>Back to home</span>
         </Link>
       </header>
-      <div className={styles.workspace}>
-        <div className={styles.sheet} data-tool={tool}>
-          <canvas
-            ref={canvasRef}
-            aria-label="Drawing area"
-            onPointerDown={startStroke}
-            onPointerMove={extendStroke}
-            onPointerUp={finishStroke}
-            onPointerCancel={finishStroke}
-            onLostPointerCapture={finishStroke}
-          >
-            Your browser does not support canvas drawing.
-          </canvas>
-        </div>
-        {children}
+      <div className={styles.sheet} data-tool={tool}>
+        <canvas
+          ref={canvasRef}
+          aria-label="Drawing area"
+          onPointerDown={startStroke}
+          onPointerMove={extendStroke}
+          onPointerUp={finishStroke}
+          onPointerCancel={finishStroke}
+          onLostPointerCapture={finishStroke}
+        >
+          Your browser does not support canvas drawing.
+        </canvas>
       </div>
     </section>
   );

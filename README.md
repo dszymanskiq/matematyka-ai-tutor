@@ -41,9 +41,10 @@ hf download gradium/phonon-40m-pl --local-dir models/phonon \
 docker compose up --build --wait
 ```
 
-Sign in, open a lesson, and select **Start conversation**. The tutor greets
-you in Polish. Speak when ready and pause to give it a turn. Speech detection
-runs locally in the browser, and speaking again interrupts the tutor.
+Open a lesson and allow microphone access when the browser asks. The tutor
+greets you in Polish. Speak when ready and pause to give it a turn. The
+toolbar shows the voice status, captions, and microphone control. Speech
+detection runs locally in the browser, and speaking again interrupts the tutor.
 The conversation stays in the open lesson tab.
 
 ## Chat model via OpenRouter
@@ -62,7 +63,8 @@ TUTOR_OPENROUTER_PROVIDERS='["together"]'
 docker compose up --build --wait tutor
 ```
 
-OpenRouter tries the providers in list order and stays within the list. For
+DeepSeek V4.1 Flash uses OpenRouter's low reasoning effort. OpenRouter tries
+the providers in list order and stays within the list. For
 example, `TUTOR_OPENROUTER_PROVIDERS='["together","baseten"]'` tries Together
 first and can use BaseTen as a fallback. The list takes precedence over the
 single-provider setting `TUTOR_OPENROUTER_PROVIDER`.

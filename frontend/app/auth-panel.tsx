@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { csrfToken } from "./csrf-token";
 import styles from "./home.module.css";
+import { prepareLessonAudio } from "./lesson-audio";
 
 type Account = {
   name: string;
@@ -147,7 +148,12 @@ export default function AuthPanel() {
               {pending ? "Signing out…" : "Sign out"}
             </button>
           </div>
-          <Link className={styles.primary} href="/lessons/new" prefetch={false}>
+          <Link
+            className={styles.primary}
+            href="/lessons/new"
+            prefetch={false}
+            onNavigate={prepareLessonAudio}
+          >
             Start a new lesson
           </Link>
         </>

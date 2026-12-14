@@ -65,10 +65,15 @@ def chat_model() -> BaseChatModel:
     openrouter = urlsplit(base_url).hostname == "openrouter.ai"
     api_key = os.environ.get("TUTOR_OPENAI_API_KEY", "").strip()
     extra_body = {}
+    max_tokens = 140
     if openrouter or providers:
         if not api_key:
             raise RuntimeError("Set TUTOR_OPENAI_API_KEY to use OpenRouter.")
-        extra_body["reasoning"] = {"enabled": False}
+        if model == "deepseek/deepseek-v4.1-flash-1017":
+            extra_body["reasoning"] = {"effort": "low", "exclude": True}
+            max_tokens = 512
+        else:
+            extra_body["reasoning"] = {"enabled": False}
     if providers:
         routing = {"only": providers, "allow_fallbacks": len(providers) > 1}
         if len(providers) > 1:
@@ -80,7 +85,7 @@ def chat_model() -> BaseChatModel:
         api_key=api_key or "unused",
         model=model,
         temperature=0,
-        max_tokens=140,
+        max_tokens=max_tokens,
         timeout=25,
         max_retries=0,
         use_responses_api=False,
