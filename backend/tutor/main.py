@@ -32,6 +32,14 @@ def chat_model() -> BaseChatModel:
     provider = os.environ.get("TUTOR_PROVIDER", "").strip()
     base_url = os.environ.get("TUTOR_OPENAI_BASE_URL", "").strip()
     model = os.environ.get("TUTOR_MODEL", "").strip()
+    reasoning_effort = os.environ.get("TUTOR_REASONING_EFFORT", "").strip() or None
+    try:
+        max_tokens = int(os.environ.get("TUTOR_MAX_TOKENS", "").strip() or "140")
+        if max_tokens < 1:
+            raise ValueError
+    except ValueError:
+        raise RuntimeError("TUTOR_MAX_TOKENS must be a positive integer.") from None
+
     if not provider and base_url:
         raise RuntimeError("Set TUTOR_PROVIDER to 'openai' or 'ollama'.")
 
@@ -41,12 +49,13 @@ def chat_model() -> BaseChatModel:
             ollama_model = ollama_model or model
         if not ollama_model:
             raise RuntimeError("Set OLLAMA_MODEL to the name of a model installed in Ollama.")
+        reasoning = {"on": True, "none": False}.get(reasoning_effort, reasoning_effort or False)
         return ChatOllama(
             base_url=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
             model=ollama_model,
-            reasoning=False,
+            reasoning=reasoning,
             temperature=0,
-            num_predict=140,
+            num_predict=max_tokens,
             client_kwargs={"timeout": 25},
         )
 
@@ -57,20 +66,17 @@ def chat_model() -> BaseChatModel:
 
     providers = openrouter_providers()
     openrouter = urlsplit(base_url).hostname == "openrouter.ai"
+    uses_openrouter_options = openrouter or bool(providers)
     api_key = os.environ.get("TUTOR_OPENAI_API_KEY", "").strip()
     extra_body = {}
-    max_tokens = 140
-    if openrouter or providers:
+    if uses_openrouter_options:
         if not api_key:
             raise RuntimeError("Set TUTOR_OPENAI_API_KEY to use OpenRouter.")
-        if model == "deepseek/deepseek-v4.1-flash-1017":
-            providers = providers or ["together"]
-            if providers not in (["together"], ["together", "makora"]):
-                raise RuntimeError("For DeepSeek, use Together with Makora as the optional fallback.")
-            extra_body["reasoning"] = {"effort": "low", "exclude": True}
-            max_tokens = 512
-        else:
-            extra_body["reasoning"] = {"enabled": False}
+        extra_body["reasoning"] = (
+            {"effort": reasoning_effort, "exclude": True}
+            if reasoning_effort and reasoning_effort != "none"
+            else {"enabled": False}
+        )
     if openrouter:
         extra_body["plugins"] = [{"id": "context-compression", "enabled": False}]
     if providers:
@@ -85,6 +91,7 @@ def chat_model() -> BaseChatModel:
         model=model,
         temperature=0,
         max_tokens=max_tokens,
+        reasoning_effort=None if uses_openrouter_options else reasoning_effort,
         timeout=25,
         max_retries=0,
         use_responses_api=False,

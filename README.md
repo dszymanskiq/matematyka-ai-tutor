@@ -55,6 +55,14 @@ OLLAMA_MODEL=your_model_name
 Both configurations can stay in `.env`. Change `TUTOR_PROVIDER` and run
 `docker compose up -d --wait tutor` to apply the change.
 
+`TUTOR_MAX_TOKENS` caps generated tokens for either connection and defaults to
+`140`. For models with reasoning, the limit may also cover reasoning tokens.
+Set `TUTOR_REASONING_EFFORT` to a level your model and provider accept, such as
+`low`, `medium`, or `high`. Ollama also accepts `on` for models that use a
+thinking toggle. A blank value keeps reasoning off for Ollama and OpenRouter
+and uses the provider default for other OpenAI-compatible endpoints. Use `none`
+to request that reasoning be disabled explicitly.
+
 The lesson tab keeps conversation history in memory, and reloading the lesson
 clears it. For each reply, the configured model receives the history and any new
 speech transcript.
