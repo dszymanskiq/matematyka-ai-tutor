@@ -57,6 +57,9 @@ services:
     environment:
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       TUTOR_MODEL: ${TUTOR_MODEL:-qwen3:1.7b}
+      TUTOR_OPENAI_BASE_URL: ${TUTOR_OPENAI_BASE_URL:-}
+      TUTOR_OPENAI_API_KEY: ${TUTOR_OPENAI_API_KEY:-}
+      TUTOR_OPENROUTER_PROVIDER: ${TUTOR_OPENROUTER_PROVIDER:-}
     volumes:
       - ${PHONON_MODEL_DIR:-./models/phonon}:/models/phonon:ro
     healthcheck:

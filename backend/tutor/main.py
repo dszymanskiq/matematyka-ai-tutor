@@ -4,12 +4,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from httpx import HTTPError
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
+from langchain_openai import ChatOpenAI
 from ollama import ResponseError
+from openai import OpenAIError
 from ptts import TTS
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 
@@ -31,14 +35,45 @@ instructions = SystemMessage(
     "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
 )
 
-tutor = ChatOllama(
-    base_url=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
-    model=os.environ.get("TUTOR_MODEL", "qwen3:1.7b"),
-    reasoning=False,
-    temperature=0,
-    num_predict=140,
-    client_kwargs={"timeout": 25},
-)
+def chat_model() -> BaseChatModel:
+    model = os.environ.get("TUTOR_MODEL", "qwen3:1.7b")
+    base_url = os.environ.get("TUTOR_OPENAI_BASE_URL", "").strip()
+    if not base_url:
+        return ChatOllama(
+            base_url=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
+            model=model,
+            reasoning=False,
+            temperature=0,
+            num_predict=140,
+            client_kwargs={"timeout": 25},
+        )
+
+    provider = os.environ.get("TUTOR_OPENROUTER_PROVIDER", "").strip()
+    openrouter = urlsplit(base_url).hostname == "openrouter.ai"
+    api_key = os.environ.get("TUTOR_OPENAI_API_KEY", "").strip()
+    extra_body = {}
+    if openrouter or provider:
+        if not api_key:
+            raise RuntimeError("Set TUTOR_OPENAI_API_KEY to use OpenRouter.")
+        extra_body["reasoning"] = {"enabled": False}
+    if provider:
+        extra_body["provider"] = {"only": [provider], "allow_fallbacks": False}
+
+    return ChatOpenAI(
+        base_url=base_url,
+        api_key=api_key or "unused",
+        model=model,
+        temperature=0,
+        max_tokens=140,
+        timeout=25,
+        max_retries=0,
+        use_responses_api=False,
+        extra_body=extra_body or None,
+    )
+
+
+tutor = chat_model()
+
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
 
@@ -131,7 +166,7 @@ def turn(
 
     try:
         reply = tutor.invoke(messages).text.strip()[:600]
-    except (ConnectionError, HTTPError, ResponseError) as error:
+    except (ConnectionError, HTTPError, OpenAIError, ResponseError) as error:
         raise HTTPException(503, "The tutor is unavailable.") from error
     if not reply:
         raise HTTPException(503, "The tutor did not return a reply.")

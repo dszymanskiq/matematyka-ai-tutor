@@ -46,6 +46,29 @@ you in Polish. Speak when ready and pause to give it a turn. Speech detection
 runs locally in the browser, and speaking again interrupts the tutor.
 The conversation stays in the open lesson tab.
 
+## Chat model via OpenRouter
+
+To use DeepSeek through Together, set these values in the root `.env` and
+restart the tutor service.
+
+```dotenv
+TUTOR_OPENAI_BASE_URL=https://openrouter.ai/api/v1
+TUTOR_OPENAI_API_KEY=your_openrouter_key
+TUTOR_MODEL=deepseek/deepseek-v4.1-flash-1017
+TUTOR_OPENROUTER_PROVIDER=together
+```
+
+```sh
+docker compose up --build --wait tutor
+```
+
+OpenRouter is restricted to the configured provider, with fallbacks disabled.
+For another OpenAI-compatible endpoint, set its base URL and model, and leave
+`TUTOR_OPENROUTER_PROVIDER` empty. An empty base URL selects Ollama.
+
+Voice detection, Vosk transcription, and Phonon playback run locally.
+The configured chat model receives the transcript and recent messages.
+
 ## Project layout
 
 - `frontend/` — Next.js and React frontend.
