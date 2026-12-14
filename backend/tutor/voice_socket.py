@@ -128,14 +128,14 @@ async def stream_reply(
 
 async def reply_to_turn(
     socket: WebSocket,
-    laravel: AsyncClient,
+    api_client: AsyncClient,
     tutor: BaseChatModel,
     command: VoiceCommand,
     recording: SpeechRecognition | None,
 ) -> None:
     turn = command.turn
     try:
-        access = await laravel.get("/api/me")
+        access = await api_client.get("/api/me")
         if access.status_code in (401, 403):
             await socket.close(code=1008, reason="Your session expired. Go back and sign in again.")
             return
@@ -172,9 +172,9 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
         headers={"Accept": "application/json", "Cookie": cookie, "Origin": origin},
         timeout=3,
         trust_env=False,
-    ) as laravel:
+    ) as api_client:
         try:
-            account = await laravel.get("/api/me")
+            account = await api_client.get("/api/me")
         except HTTPError:
             await socket.close(code=1011)
             return
@@ -223,7 +223,7 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
                     if recording is None and (command.turn != 0 or command.history):
                         await send_error(socket, command.turn, "A recording is required after the lesson starts.")
                     else:
-                        response = asyncio.create_task(reply_to_turn(socket, laravel, tutor, command, recording))
+                        response = asyncio.create_task(reply_to_turn(socket, api_client, tutor, command, recording))
                     recording = None
                     active_turn = None
         except WebSocketDisconnect:
