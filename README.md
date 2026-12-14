@@ -48,12 +48,11 @@ TUTOR_MODEL=deepseek/deepseek-v4.1-flash-1017
 TUTOR_OPENROUTER_PROVIDERS='["together"]'
 ```
 
-DeepSeek uses low reasoning effort. OpenRouter tries the configured providers
-in order. For example, `'["together","baseten"]'` allows BaseTen as a fallback.
-The list takes precedence over `TUTOR_OPENROUTER_PROVIDER`.
+DeepSeek uses low reasoning effort and defaults to Together on OpenRouter.
+Set `TUTOR_OPENROUTER_PROVIDERS='["together","makora"]'` to allow Makora as a fallback.
 
-For another OpenAI-compatible endpoint, set its URL and model with both
-provider settings empty. The chat model receives the transcript and lesson
+For another OpenAI-compatible endpoint, set its URL and model and leave
+`TUTOR_OPENROUTER_PROVIDERS` empty. The chat model receives the transcript and lesson
 history. Voice detection, transcription, and playback run locally.
 
 ## Project layout

@@ -20,16 +20,12 @@ logger = logging.getLogger(__name__)
 
 
 def openrouter_providers() -> list[str]:
-    configured = os.environ.get("TUTOR_OPENROUTER_PROVIDERS", "").strip()
-    if configured:
-        slug = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-        try:
-            return TypeAdapter(list[slug]).validate_json(configured)
-        except ValidationError:
-            raise RuntimeError("TUTOR_OPENROUTER_PROVIDERS must be a JSON array of provider slugs.") from None
-
-    provider = os.environ.get("TUTOR_OPENROUTER_PROVIDER", "").strip()
-    return [provider] if provider else []
+    configured = os.environ.get("TUTOR_OPENROUTER_PROVIDERS", "").strip() or "[]"
+    slug = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    try:
+        return TypeAdapter(list[slug]).validate_json(configured)
+    except ValidationError:
+        raise RuntimeError("TUTOR_OPENROUTER_PROVIDERS must be a JSON array of provider slugs.") from None
 
 
 def chat_model() -> BaseChatModel:
@@ -54,6 +50,9 @@ def chat_model() -> BaseChatModel:
         if not api_key:
             raise RuntimeError("Set TUTOR_OPENAI_API_KEY to use OpenRouter.")
         if model == "deepseek/deepseek-v4.1-flash-1017":
+            providers = providers or ["together"]
+            if providers not in (["together"], ["together", "makora"]):
+                raise RuntimeError("For DeepSeek, use Together with Makora as the optional fallback.")
             extra_body["reasoning"] = {"effort": "low", "exclude": True}
             max_tokens = 512
         else:
