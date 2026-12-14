@@ -12,6 +12,7 @@ import type { LessonBoard } from "./board-snapshot";
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
+import { paintDrawing } from "./tutor-drawing";
 import VoiceTutor from "./voice-tutor";
 
 type Stroke = { tool: Tool; points: Point[] };
@@ -27,6 +28,8 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
 export default function Whiteboard() {
   const board = useRef<LessonBoard>({
     canvas: null,
+    tutorCanvas: null,
+    tutorDrawings: [],
     drawing: false,
     revision: 0,
     reviewed: { revision: 0, fingerprint: "" },
@@ -44,12 +47,22 @@ export default function Whiteboard() {
   const setCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
     board.current.canvas = canvas;
   }, []);
+  const setTutorCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    board.current.tutorCanvas = canvas;
+  }, []);
 
   useEffect(() => {
-    const canvas = board.current.canvas;
-    if (!canvas) return;
+    const currentBoard = board.current;
+    const { canvas, tutorCanvas } = currentBoard;
+    if (!canvas || !tutorCanvas) return;
     const context = canvas.getContext("2d");
-    if (!context) return;
+    const tutorContext = tutorCanvas.getContext("2d");
+    if (!context || !tutorContext) return;
+
+    currentBoard.draw = (drawing) => {
+      paintDrawing(tutorContext, drawing);
+      currentBoard.tutorDrawings.push(drawing);
+    };
 
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
@@ -57,16 +70,25 @@ export default function Whiteboard() {
       canvas.width = Math.round(bounds.width * ratio);
       canvas.height = Math.round(bounds.height * ratio);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      tutorCanvas.width = canvas.width;
+      tutorCanvas.height = canvas.height;
+      tutorContext.setTransform(ratio, 0, 0, ratio, 0, 0);
 
       for (const stroke of strokes.current) {
         paintStroke(context, stroke.tool, stroke.points);
+      }
+      for (const drawing of currentBoard.tutorDrawings) {
+        paintDrawing(tutorContext, drawing);
       }
     };
 
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     resize();
-    return () => observer.disconnect();
+    return () => {
+      currentBoard.draw = undefined;
+      observer.disconnect();
+    };
   }, []);
 
   function selectTool(nextTool: Tool) {
@@ -198,6 +220,11 @@ export default function Whiteboard() {
         >
           Your browser does not support canvas drawing.
         </canvas>
+        <canvas
+          ref={setTutorCanvas}
+          className={styles.tutorCanvas}
+          aria-hidden="true"
+        />
       </div>
     </section>
   );

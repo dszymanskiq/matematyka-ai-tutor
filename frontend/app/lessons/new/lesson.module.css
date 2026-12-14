@@ -127,6 +127,10 @@
   cursor: default;
 }
 
+.tutorCanvas {
+  pointer-events: none;
+}
+
 .sheet[data-cursor-ready][data-tool="pen"] canvas {
   cursor:
     url("/whiteboard/pencil-cursor.svg") 6 24,

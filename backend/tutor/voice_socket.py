@@ -16,6 +16,7 @@ from ptts import TTS
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from drawing import BoardSize, TutorReply, parse_reply, streamed_say
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,18 @@ instructions = SystemMessage(
     "Odpowiadaj bezpośrednio, krótko i w języku ucznia. "
     "Mów pełnymi zdaniami, bez skrótów. Zapisuj liczby i symbole słowami. "
     "Jeśli wiadomość zawiera obraz tablicy, odczytaj pracę ucznia z obrazu i uwzględnij ją razem z wypowiedzią. "
-    "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
+    "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu.\n"
+    'Return exactly one JSON object with "say" (ready-to-speak text) first and "actions" (drawing commands) second. '
+    'Use "actions":[] for an ordinary greeting or when no drawing would help. '
+    "When drawing helps or the learner asks for it, choose the content, color and placement yourself. "
+    "Use the supplied board dimensions and image to choose free space. The origin is at the top left. "
+    "Coordinates, sizes and line widths are in pixels of the supplied board image. "
+    'A path is {"type":"path","points":[[80,100],[180,100]],"color":"#235d46","width":3}; '
+    'optional "closed" or "fill" closes or fills it. '
+    'Write labels with {"type":"text","at":[80,70],"value":"Label","size":24} or '
+    '{"type":"latex","at":[80,70],"value":"\\\\frac{1}{2}","size":24}. '
+    "Label positions are top left. Use LaTeX without dollar delimiters. "
+    "Keep drawings concise and within the visible board. Never use HTML or code."
 )
 lesson_start = HumanMessage("Zaczynamy lekcję.")
 sentence_end = re.compile(r"""[.!?…]+[”’"»)]*(?=\s)""")
@@ -48,23 +60,26 @@ class VoiceCommand(BaseModel):
     board_image: str | None = Field(
         default=None, max_length=len(board_image_prefix) + 4 * (max_board_image_bytes // 3),
     )
+    board_size: BoardSize | None = None
 
 
-def valid_board_image(image: str) -> bool:
+def board_image_size(image: str) -> BoardSize | None:
     if not image.startswith(board_image_prefix):
-        return False
+        return None
     try:
         png = base64.b64decode(image[len(board_image_prefix):], validate=True)
     except ValueError:
-        return False
+        return None
     if not png.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") or len(png) > max_board_image_bytes:
-        return False
+        return None
     width = int.from_bytes(png[16:20], "big")
     height = int.from_bytes(png[20:24], "big")
-    return (
+    if (
         0 < width <= max_board_image_edge and 0 < height <= max_board_image_edge
         and png.endswith(b"IEND\xaeB\x60\x82")
-    )
+    ):
+        return width, height
+    return None
 
 
 async def send_error(socket: WebSocket, turn: int, message: str) -> None:
@@ -108,6 +123,7 @@ async def stream_reply(
     turn: int,
     messages: list[BaseMessage],
     transcript: str | None,
+    board_size: BoardSize | None,
 ) -> None:
     voice = socket.app.state.voice
     sentences: asyncio.Queue[str | None] = asyncio.Queue()
@@ -116,29 +132,59 @@ async def stream_reply(
         await socket.send_json({"type": "audio", "turn": turn, "sampleRate": voice.sample_rate})
         speech = asyncio.create_task(speak_sentences(socket, voice, sentences))
 
-    parts = []
+    response = ""
     pending = ""
+    spoken_chars = 0
+    say_closed = False
+    truncated = False
     try:
         async with aclosing(tutor.astream(messages)) as chunks:
             async for chunk in chunks:
+                reason = chunk.response_metadata.get("finish_reason") or chunk.response_metadata.get("done_reason")
+                if reason == "length":
+                    truncated = True
                 text = chunk.text
                 if not text:
                     continue
-                parts.append(text)
-                if speech is not None:
-                    pending += text
+                response += text
+                if len(response) > 32_768:
+                    await send_error(socket, turn, "The tutor reply was too long.")
+                    return
+                if speech is not None and not say_closed:
+                    say, say_closed = streamed_say(response)
+                    pending += say[spoken_chars:]
+                    spoken_chars = len(say)
                     while boundary := sentence_end.search(pending):
                         end = boundary.end()
                         sentences.put_nowait(pending[:end].strip())
                         pending = pending[end:]
+                    if say_closed and pending.strip():
+                        sentences.put_nowait(pending.strip())
+                        pending = ""
 
-        reply = "".join(parts).strip()
-        if not reply:
-            await send_error(socket, turn, "The tutor did not return a reply.")
-            return
+        drawing_error = False
+        try:
+            reply = parse_reply(response)
+        except ValidationError:
+            say, complete = streamed_say(response)
+            if not complete or not 0 < len(say.strip()) <= 2000:
+                message = (
+                    "The tutor reached its token limit. Try a simpler request."
+                    if truncated else "The tutor returned an invalid reply."
+                )
+                await send_error(socket, turn, message)
+                return
+            reply = TutorReply(say=say, actions=[])
+            drawing_error = True
 
-        await socket.send_json({"type": "reply", "turn": turn, "transcript": transcript, "reply": reply})
+        actions = reply.drawing_on(board_size)
+        await socket.send_json({
+            "type": "reply", "turn": turn, "transcript": transcript, "reply": reply.say,
+            "actions": [action.model_dump(mode="json") for action in actions],
+            "drawing_error": drawing_error or bool(reply.actions and not actions),
+        })
         if speech is not None:
+            pending += reply.say[spoken_chars:]
             if pending.strip():
                 sentences.put_nowait(pending.strip())
             sentences.put_nowait(None)
@@ -170,23 +216,36 @@ async def reply_to_turn(
             return
         access.raise_for_status()
 
-        if command.board_image is not None and not valid_board_image(command.board_image):
-            await send_error(socket, turn, "Could not read the whiteboard image.")
-            return
+        board_size = command.board_size
+        if command.board_image is not None:
+            size = board_image_size(command.board_image)
+            if size is None or (board_size is not None and board_size != size):
+                await send_error(socket, turn, "Could not read the whiteboard image.")
+                return
+            board_size = size
         transcript = await run_in_threadpool(recording.finish) if recording else None
         messages: list[BaseMessage] = [instructions, lesson_start]
         messages.extend(
             HumanMessage(item.content) if item.role == "user" else AIMessage(item.content)
             for item in command.history
         )
+        text = transcript or (
+            "Uczeń skończył pisać na tablicy. Odnieś się krótko do jego pracy."
+            if command.board_image is not None else "Zaczynamy lekcję."
+        )
+        if board_size is not None:
+            width, height = board_size
+            text += f"\n\nBoard size: {width} × {height} pixels."
+            if command.board_image is None:
+                text += " The board is blank."
         if command.board_image is not None:
             messages.append(HumanMessage(content=[
-                {"type": "text", "text": transcript or "Uczeń skończył pisać na tablicy. Odnieś się krótko do jego pracy."},
+                {"type": "text", "text": text},
                 {"type": "image_url", "image_url": {"url": command.board_image}},
             ]))
-        elif transcript is not None:
-            messages.append(HumanMessage(transcript))
-        await stream_reply(socket, tutor, turn, messages, transcript)
+        elif transcript is not None or board_size is not None:
+            messages.append(HumanMessage(text))
+        await stream_reply(socket, tutor, turn, messages, transcript, board_size)
     except InvalidRecording as error:
         await send_error(socket, turn, str(error))
     except (ConnectionError, HTTPError, OpenAIError, ResponseError):

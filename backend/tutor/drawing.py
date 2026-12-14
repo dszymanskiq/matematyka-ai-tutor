@@ -1,0 +1,74 @@
+import json
+import re
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+BoardSize = tuple[Annotated[int, Field(gt=0, le=1280)], Annotated[int, Field(gt=0, le=1280)]]
+Coordinate = Annotated[float, Field(ge=0, le=1280, allow_inf_nan=False)]
+Point = tuple[Coordinate, Coordinate]
+Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+class Path(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["path"]
+    points: Annotated[list[Point], Field(min_length=2, max_length=256)]
+    color: Color = "#235d46"
+    width: Annotated[float, Field(ge=0.5, le=40, allow_inf_nan=False)] = 3
+    closed: bool = False
+    fill: Color | None = None
+
+
+class Label(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["text", "latex"]
+    at: Point
+    value: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    color: Color = "#235d46"
+    size: Annotated[float, Field(ge=8, le=160, allow_inf_nan=False)] = 24
+
+
+DrawingAction = Annotated[Path | Label, Field(discriminator="type")]
+
+
+class TutorReply(BaseModel):
+    say: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    actions: Annotated[list[DrawingAction], Field(max_length=24)]
+
+    def drawing_on(self, size: BoardSize | None) -> list[DrawingAction]:
+        if size is None:
+            return []
+        width, height = size
+        for action in self.actions:
+            points = action.points if isinstance(action, Path) else (action.at,)
+            if any(x > width or y > height for x, y in points):
+                return []
+        return self.actions
+
+
+# Match only complete JSON string units, even if an escape spans two chunks.
+say_prefix = re.compile(
+    r'\s*(?:```(?:json)?\s*)?\{\s*"say"\s*:\s*'
+    r'("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*)("?)'
+)
+
+
+def streamed_say(response: str) -> tuple[str, bool]:
+    match = say_prefix.match(response)
+    if not match:
+        return "", False
+    text = json.loads(match[1] + '"')
+    # A Unicode escape may end the chunk halfway through a surrogate pair.
+    if text and 0xD800 <= ord(text[-1]) <= 0xDBFF:
+        text = text[:-1]
+    return text, bool(match[2])
+
+
+def parse_reply(response: str) -> TutorReply:
+    response = response.strip()
+    if response.startswith("```") and response.endswith("```"):
+        response = response[3:-3].partition("\n")[2]
+    return TutorReply.model_validate_json(response)
