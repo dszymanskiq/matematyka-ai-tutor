@@ -25,12 +25,12 @@ docker compose up --build --wait
 
 Open [http://localhost:3000](http://localhost:3000), sign in, and start a
 lesson. Allow microphone access and pause after speaking to give the tutor a
-turn. The full conversation stays in the lesson tab and is sent with each
-turn.
+turn. The browser streams speech to Vosk and plays Phonon audio as it arrives.
+The full conversation stays in the lesson tab and is sent with each turn.
 
 Set `OLLAMA_URL` if Ollama is reachable from Docker at an address other than
 `http://host.docker.internal:11434`. When running Next.js outside Docker, set
-`LARAVEL_URL` to the Laravel base URL.
+`LARAVEL_URL` and `TUTOR_URL` to the corresponding service URLs.
 
 ## OpenRouter
 

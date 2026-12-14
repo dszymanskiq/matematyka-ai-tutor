@@ -1,7 +1,5 @@
-import io
 import json
-import wave
-from base64 import b64encode
+from collections.abc import Generator
 from pathlib import Path
 
 import numpy as np
@@ -9,8 +7,7 @@ from ptts import TTS, set_num_threads
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
 SAMPLE_RATE = 16_000
-MAX_RECORDING_SECONDS = 24
-MAX_RECORDING_BYTES = 768 * 1024
+MAX_RECORDING_BYTES = 24 * SAMPLE_RATE * 2
 
 
 class InvalidRecording(ValueError):
@@ -27,40 +24,30 @@ def load_voice(model_path: Path) -> TTS:
     return TTS(str(model_path), lang="pl", device="cpu", quant="q8_0")
 
 
-def transcribe(model: Model, recording: bytes) -> str:
-    try:
-        with wave.open(io.BytesIO(recording), "rb") as wav:
-            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, SAMPLE_RATE):
-                raise wave.Error("Expected mono 16-bit PCM at 16 kHz")
-            frames = wav.getnframes()
-            if frames > MAX_RECORDING_SECONDS * SAMPLE_RATE:
-                raise InvalidRecording("That turn was too long. Try a shorter explanation.")
-            pcm = wav.readframes(frames)
-            if len(pcm) != frames * 2:
-                raise wave.Error("Incomplete recording")
-    except (EOFError, wave.Error) as error:
-        raise InvalidRecording("Could not read the recording. Try again.") from error
+class SpeechRecognition:
+    def __init__(self, model: Model):
+        self.recognizer = KaldiRecognizer(model, SAMPLE_RATE)
+        self.segments: list[str] = []
+        self.bytes_received = 0
 
-    recognizer = KaldiRecognizer(model, SAMPLE_RATE)
-    segments = []
-    for offset in range(0, len(pcm), 8_000):
-        if recognizer.AcceptWaveform(pcm[offset:offset + 8_000]):
-            segments.append(json.loads(recognizer.Result())["text"])
-    segments.append(json.loads(recognizer.FinalResult())["text"])
+    def feed(self, pcm: bytes) -> None:
+        self.bytes_received += len(pcm)
+        if self.bytes_received > MAX_RECORDING_BYTES:
+            raise InvalidRecording("That turn was too long. Try a shorter explanation.")
+        if len(pcm) % 2:
+            raise InvalidRecording("Could not read the recording. Try again.")
+        if self.recognizer.AcceptWaveform(pcm):
+            self.segments.append(json.loads(self.recognizer.Result())["text"])
 
-    transcript = " ".join(filter(None, segments))
-    if not transcript:
-        raise InvalidRecording("No speech was recognized. Try again.")
-    return transcript
+    def finish(self) -> str:
+        self.segments.append(json.loads(self.recognizer.FinalResult())["text"])
+        transcript = " ".join(filter(None, self.segments))
+        if not transcript:
+            raise InvalidRecording("No speech was recognized. Try again.")
+        return transcript
 
 
-def synthesize(voice: TTS, reply: str) -> str:
-    samples = voice.synth(reply)
-    pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2")
-    output = io.BytesIO()
-    with wave.open(output, "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(voice.sample_rate)
-        wav.writeframes(pcm.tobytes())
-    return b64encode(output.getvalue()).decode("ascii")
+def speech_chunks(voice: TTS, text: str) -> Generator[bytes]:
+    with voice.stream(text) as audio:
+        for samples in audio:
+            yield (np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes()

@@ -1,41 +1,22 @@
+import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from httpx import HTTPError
+from fastapi import FastAPI, WebSocket
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
-from ollama import ResponseError
-from openai import OpenAIError
-from ptts import TTS
-from pydantic import BaseModel, StringConstraints, TypeAdapter, ValidationError
+from pydantic import StringConstraints, TypeAdapter, ValidationError
 
-from speech import (
-    MAX_RECORDING_BYTES,
-    InvalidRecording,
-    load_recognizer,
-    load_voice,
-    synthesize,
-    transcribe,
-)
+from speech import load_recognizer, load_voice
+from voice_socket import voice_conversation
 
 logger = logging.getLogger(__name__)
-
-instructions = SystemMessage(
-    "Jesteś korepetytorem matematyki prowadzącym rozmowę głosową. "
-    "Na początku lekcji krótko się przywitaj i zapytaj ucznia, czego chce się nauczyć. "
-    "Odpowiadaj bezpośrednio, krótko i w języku ucznia. "
-    "Używaj słów zamiast symboli matematycznych. "
-    "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
-)
-lesson_start = HumanMessage("Zaczynamy lekcję.")
 
 
 def openrouter_providers() -> list[str]:
@@ -101,34 +82,12 @@ def chat_model() -> BaseChatModel:
 tutor = chat_model()
 
 
-class Message(BaseModel):
-    role: Literal["user", "assistant"]
-    content: Annotated[str, StringConstraints(min_length=1)]
-
-
-class Turn(BaseModel):
-    transcript: str | None
-    reply: str
-    audio: str | None
-
-
-history_validator = TypeAdapter(list[Message])
-
-
-def reply_audio(voice: TTS | None, text: str) -> str | None:
-    if voice is not None:
-        try:
-            return synthesize(voice, text)
-        except (OSError, RuntimeError, ValueError):
-            logger.exception("Could not synthesize the tutor reply.")
-    return None
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.recognizer = load_recognizer(os.environ["VOSK_MODEL_PATH"])
     model_path = Path(os.environ.get("PHONON_MODEL_PATH", "/models/phonon"))
     app.state.voice = None
+    app.state.voice_lock = asyncio.Lock()
     if (model_path / "config.json").is_file():
         try:
             app.state.voice = load_voice(model_path)
@@ -145,42 +104,6 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/turns")
-def turn(
-    request: Request,
-    recording: Annotated[UploadFile | None, File()] = None,
-    history: Annotated[str, Form()] = "[]",
-) -> Turn:
-    try:
-        previous = history_validator.validate_json(history)
-    except ValidationError as error:
-        raise HTTPException(422, "Invalid conversation history.") from error
-
-    transcript = None
-    if recording is not None:
-        recording_bytes = recording.file.read(MAX_RECORDING_BYTES + 1)
-        if len(recording_bytes) > MAX_RECORDING_BYTES:
-            raise HTTPException(422, "The recording is too large.")
-        try:
-            transcript = transcribe(request.app.state.recognizer, recording_bytes)
-        except InvalidRecording as error:
-            raise HTTPException(422, str(error)) from error
-    elif previous:
-        raise HTTPException(422, "A recording is required after the lesson starts.")
-
-    messages = [instructions, lesson_start]
-    messages.extend(
-        HumanMessage(item.content) if item.role == "user" else AIMessage(item.content)
-        for item in previous
-    )
-    if transcript is not None:
-        messages.append(HumanMessage(transcript))
-
-    try:
-        reply = tutor.invoke(messages).text.strip()
-    except (ConnectionError, HTTPError, OpenAIError, ResponseError) as error:
-        raise HTTPException(503, "The tutor is unavailable.") from error
-    if not reply:
-        raise HTTPException(503, "The tutor did not return a reply.")
-
-    return Turn(transcript=transcript, reply=reply, audio=reply_audio(request.app.state.voice, reply))
+@app.websocket("/voice")
+async def voice(socket: WebSocket) -> None:
+    await voice_conversation(socket, tutor)

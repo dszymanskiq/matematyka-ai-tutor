@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\TutorTurnController;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,7 +11,7 @@ Route::get('/me', function (Request $request): JsonResponse {
         ->header('Cache-Control', 'no-store, private');
 })->middleware('auth:sanctum');
 
-Route::post('/tutor/turns', TutorTurnController::class)
+Route::get('/tutor/access', fn () => response()->noContent())
     ->middleware(['auth:sanctum', 'throttle:24,1']);
 
 Route::get('/health', function (): JsonResponse {

@@ -56,11 +56,7 @@ export default function VoiceTutor({ children }: { children: ReactNode }) {
     setPhase("opening");
     setError("");
 
-    void connectVoice(context, controller.signal, history.current, {
-      phase: setPhase,
-      caption: setCaption,
-      error: setError,
-    }).catch((cause) => {
+    function connectionFailed(cause: unknown) {
       if (controller.signal.aborted) return;
       controller.abort();
       session.current = null;
@@ -72,7 +68,14 @@ export default function VoiceTutor({ children }: { children: ReactNode }) {
             ? cause.message
             : "Could not connect to the tutor.",
       );
-    });
+    }
+
+    void connectVoice(context, controller.signal, history.current, {
+      phase: setPhase,
+      caption: setCaption,
+      error: setError,
+      disconnected: connectionFailed,
+    }).catch(connectionFailed);
   }, []);
 
   useEffect(() => {

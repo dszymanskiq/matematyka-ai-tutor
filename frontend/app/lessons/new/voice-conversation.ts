@@ -1,12 +1,11 @@
 import type { MicVAD } from "@ricky0123/vad-web";
-import { csrfToken } from "../../csrf-token";
+import { createVoicePlayback } from "./voice-playback";
 
 export type LessonMessage = {
   role: "user" | "assistant";
   content: string;
 };
 
-type Turn = { transcript: string | null; reply: string; audio: string | null };
 export type VoicePhase =
   | "opening"
   | "audio-blocked"
@@ -19,23 +18,32 @@ type ConversationEvents = {
   phase: (phase: VoicePhase) => void;
   caption: (caption: string) => void;
   error: (error: string) => void;
+  disconnected: (error: Error) => void;
 };
+
+type TutorEvent =
+  | {
+      type: "reply";
+      turn: number;
+      transcript: string | null;
+      reply: string;
+      sampleRate: number | null;
+    }
+  | { type: "done"; turn: number }
+  | { type: "error"; turn: number; message: string };
 
 const sampleRate = 16_000;
 const maxTurnSamples = 24 * sampleRate;
+const leadFrames = 18;
 
-async function readTurn(response: Response): Promise<Turn> {
-  if (response.status === 401 || response.status === 419) {
-    throw new Error("Your session expired. Go back and sign in again.");
+function encodePcm(samples: Float32Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(samples.length * 2);
+  const pcm = new DataView(buffer);
+  for (let index = 0; index < samples.length; index += 1) {
+    const sample = Math.max(-1, Math.min(1, samples[index]));
+    pcm.setInt16(index * 2, sample * (sample < 0 ? 32768 : 32767), true);
   }
-  if (response.status === 429) {
-    throw new Error("Too many turns. Try again in a minute.");
-  }
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    throw new Error(problem?.message ?? "Could not reach the tutor.");
-  }
-  return response.json();
+  return buffer;
 }
 
 export async function connectVoice(
@@ -46,23 +54,50 @@ export async function connectVoice(
 ) {
   let stream: MediaStream | undefined;
   let microphone: MicVAD | undefined;
-  let playback: AudioBufferSourceNode | undefined;
-  let pending: AbortController | undefined;
+  let turn = 0;
+  let recording = false;
+  let recordedSamples = 0;
+  let replyRate: number | null = null;
+  const recent: Float32Array[] = [];
 
-  function interrupt() {
-    pending?.abort();
-    pending = undefined;
-    if (playback) {
-      playback.onended = null;
-      playback.stop();
-      playback = undefined;
-    }
-  }
+  const playback = createVoicePlayback(
+    context,
+    () => events.phase("speaking"),
+    () => events.phase("listening"),
+  );
+  const url = new URL("/api/tutor/voice", window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(url);
+  socket.binaryType = "arraybuffer";
+
+  const connected = new Promise<void>((resolve, reject) => {
+    let opened = false;
+    socket.addEventListener(
+      "open",
+      () => {
+        opened = true;
+        resolve();
+      },
+      { once: true },
+    );
+    socket.addEventListener(
+      "close",
+      (event) => {
+        const error = new Error(
+          event.reason || "Could not connect to the tutor.",
+        );
+        if (!opened) reject(error);
+        else if (!signal.aborted) events.disconnected(error);
+      },
+      { once: true },
+    );
+  });
 
   signal.addEventListener(
     "abort",
     () => {
-      interrupt();
+      socket.close();
+      playback.stop();
       stream?.getTracks().forEach((track) => track.stop());
       void microphone?.destroy().catch(() => undefined);
       void context.close().catch(() => undefined);
@@ -70,32 +105,37 @@ export async function connectVoice(
     { once: true },
   );
 
-  async function play(reply: Turn, request: AbortController) {
-    if (request.signal.aborted) return;
-    events.caption(reply.reply);
-    if (!reply.audio) {
-      events.error("The tutor's voice is unavailable.");
-      events.phase("listening");
+  socket.addEventListener("message", ({ data }) => {
+    if (signal.aborted) return;
+
+    if (data instanceof ArrayBuffer) {
+      if (replyRate && data.byteLength) playback.append(data, replyRate);
       return;
     }
 
-    const bytes = Uint8Array.from(atob(reply.audio), (byte) =>
-      byte.charCodeAt(0),
-    );
-    const buffer = await context.decodeAudioData(bytes.buffer);
-    if (request.signal.aborted) return;
+    const event: TutorEvent = JSON.parse(data);
+    if (event.turn !== turn) return;
 
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    source.onended = () => {
-      playback = undefined;
-      events.phase("listening");
-    };
-    playback = source;
-    source.start();
-    events.phase("speaking");
-  }
+    switch (event.type) {
+      case "reply":
+        if (event.transcript !== null) {
+          history.push({ role: "user", content: event.transcript });
+        }
+        history.push({ role: "assistant", content: event.reply });
+        events.caption(event.reply);
+        replyRate = event.sampleRate;
+        if (!replyRate) events.error("The tutor's voice is unavailable.");
+        break;
+      case "error":
+        recording = false;
+        events.error(event.message);
+        playback.finish();
+        break;
+      case "done":
+        playback.finish();
+        break;
+    }
+  });
 
   async function openMicrophone() {
     const input = await navigator.mediaDevices.getUserMedia({
@@ -112,10 +152,10 @@ export async function connectVoice(
     return input;
   }
 
-  const [input, { MicVAD, utils }, csrf] = await Promise.all([
+  const [input, { MicVAD }] = await Promise.all([
     openMicrophone(),
     import("@ricky0123/vad-web"),
-    csrfToken(signal),
+    connected,
   ]);
   signal.throwIfAborted();
   if (context.state !== "running") {
@@ -125,53 +165,25 @@ export async function connectVoice(
     events.phase("opening");
   }
 
-  async function sendTurn(samples?: Float32Array) {
-    if (signal.aborted) return;
-    if (samples && samples.length > maxTurnSamples) {
+  function finishTurn() {
+    if (signal.aborted || socket.readyState !== WebSocket.OPEN) return;
+    recording = false;
+    events.phase("thinking");
+    socket.send(JSON.stringify({ type: "finish", turn, history }));
+  }
+
+  function sendFrame(frame: Float32Array) {
+    if (signal.aborted || !recording || socket.readyState !== WebSocket.OPEN)
+      return;
+    recordedSamples += frame.length;
+    if (recordedSamples > maxTurnSamples) {
+      recording = false;
+      socket.send(JSON.stringify({ type: "cancel", turn }));
       events.error("That turn was too long. Try a shorter explanation.");
       events.phase("listening");
       return;
     }
-
-    const request = new AbortController();
-    pending = request;
-    events.phase("thinking");
-
-    const body = new FormData();
-    if (samples) {
-      const recording = utils.encodeWAV(samples, 1, sampleRate, 1, 16);
-      body.set(
-        "recording",
-        new Blob([recording], { type: "audio/wav" }),
-        "turn.wav",
-      );
-    }
-    body.set("history", JSON.stringify(history));
-
-    try {
-      const response = await fetch("/api/tutor/turns", {
-        method: "POST",
-        headers: { Accept: "application/json", "X-XSRF-TOKEN": csrf },
-        body,
-        signal: request.signal,
-      });
-      const reply = await readTurn(response);
-      if (request.signal.aborted) return;
-
-      if (reply.transcript !== null) {
-        history.push({ role: "user", content: reply.transcript });
-      }
-      history.push({ role: "assistant", content: reply.reply });
-      await play(reply, request);
-    } catch (error) {
-      if (request.signal.aborted) return;
-      events.error(
-        error instanceof Error ? error.message : "Could not reach the tutor.",
-      );
-      events.phase("listening");
-    } finally {
-      if (pending === request) pending = undefined;
-    }
+    socket.send(encodePcm(frame));
   }
 
   const vad = await MicVAD.new({
@@ -189,18 +201,32 @@ export async function connectVoice(
     preSpeechPadMs: 300,
     minSpeechMs: 224,
     redemptionMs: 750,
-    onSpeechRealStart: () => {
+    onFrameProcessed: (_probabilities, frame) => {
       if (signal.aborted) return;
-      interrupt();
+      recent.push(frame);
+      if (recent.length > leadFrames) recent.shift();
+      sendFrame(frame);
+    },
+    onSpeechRealStart: () => {
+      if (signal.aborted || socket.readyState !== WebSocket.OPEN) return;
+      turn += 1;
+      replyRate = null;
+      playback.stop();
       events.caption("");
       events.error("");
       events.phase("hearing");
+      socket.send(JSON.stringify({ type: "start", turn }));
+      recording = true;
+      recordedSamples = 0;
+      for (const frame of recent) sendFrame(frame);
     },
-    onSpeechEnd: sendTurn,
+    onSpeechEnd: () => {
+      if (recording) finishTurn();
+    },
   });
 
-  signal.throwIfAborted();
   try {
+    signal.throwIfAborted();
     await vad.start();
   } finally {
     if (signal.aborted) void vad.destroy().catch(() => undefined);
@@ -208,9 +234,6 @@ export async function connectVoice(
   }
   signal.throwIfAborted();
 
-  if (history.length === 0) {
-    await sendTurn();
-  } else {
-    events.phase("listening");
-  }
+  if (history.length === 0 && turn === 0) finishTurn();
+  else if (turn === 0) events.phase("listening");
 }

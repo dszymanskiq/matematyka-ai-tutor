@@ -14,5 +14,5 @@ ENV VOSK_MODEL_PATH=/opt/vosk-model-small-pl-0.22
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev
 
-COPY main.py speech.py ./
+COPY main.py speech.py voice_socket.py ./
 CMD [".venv/bin/uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
