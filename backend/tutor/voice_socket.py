@@ -20,10 +20,10 @@ from speech import InvalidRecording, SpeechRecognition, speech_chunks
 logger = logging.getLogger(__name__)
 
 instructions = SystemMessage(
-    "Jesteś korepetytorem matematyki prowadzącym rozmowę głosową. "
+    "Jesteś korepetytorem prowadzącym lekcje głosowe na temat wybrany przez ucznia. "
     "Na początku lekcji krótko się przywitaj i zapytaj ucznia, czego chce się nauczyć. "
     "Odpowiadaj bezpośrednio, krótko i w języku ucznia. "
-    "Mów pełnymi zdaniami, bez skrótów i symboli matematycznych. "
+    "Mów pełnymi zdaniami, bez skrótów. Zapisuj liczby i symbole słowami. "
     "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
 )
 lesson_start = HumanMessage("Zaczynamy lekcję.")

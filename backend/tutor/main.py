@@ -107,7 +107,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="matematyka.ai Tutor", lifespan=lifespan)
+app = FastAPI(title="AI Tutor", lifespan=lifespan)
 
 
 @app.get("/health")

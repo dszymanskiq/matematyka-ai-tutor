@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "AI Tutor",
-  description: "An AI math tutor with an interactive whiteboard.",
+  description: "A voice tutor with an interactive whiteboard.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

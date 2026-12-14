@@ -1,6 +1,7 @@
-# matematyka.ai Tutor
+# AI Tutor
 
-A voice-first math tutor with an interactive whiteboard.
+A voice tutor with an interactive whiteboard. Choose a topic, talk it through,
+and use the board for notes and sketches.
 
 ## Run with Docker
 
