@@ -2,7 +2,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getLaravelUrl } from "../../../laravel-url";
 import styles from "./lesson.module.css";
-import VoiceTutor from "./voice-tutor";
 import Whiteboard from "./whiteboard";
 
 export default async function NewLesson() {
@@ -28,9 +27,7 @@ export default async function NewLesson() {
 
   return (
     <main className={styles.lesson}>
-      <Whiteboard>
-        <VoiceTutor />
-      </Whiteboard>
+      <Whiteboard />
     </main>
   );
 }

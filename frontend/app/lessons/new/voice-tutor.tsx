@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { takeLessonAudio } from "../../lesson-audio";
 import LessonIcon from "./lesson-icon";
 import { connectVoice, type VoicePhase } from "./voice-conversation";
@@ -18,7 +24,7 @@ const labels: Record<Phase, string> = {
   speaking: "Tutor is speaking",
 };
 
-export default function VoiceTutor() {
+export default function VoiceTutor({ children }: { children: ReactNode }) {
   const session = useRef<{
     controller: AbortController;
     context: AudioContext;
@@ -107,6 +113,7 @@ export default function VoiceTutor() {
           {labels[phase]}
         </p>
       </div>
+      {children}
       <p className={styles.caption} aria-live="polite">
         {error ||
           (phase === "audio-blocked"

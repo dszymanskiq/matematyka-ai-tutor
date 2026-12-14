@@ -34,8 +34,10 @@
 }
 
 .caption {
+  max-width: 48rem;
   max-height: 2.5rem;
   grid-area: caption;
+  justify-self: end;
   overflow-y: auto;
   color: #355b46;
   font-size: 0.875rem;
@@ -49,6 +51,7 @@
   width: 2.75rem;
   height: 2.75rem;
   grid-area: microphone;
+  justify-self: end;
   place-items: center;
   padding: 0;
   border: 1px solid #d6e0d7;
@@ -72,6 +75,7 @@
   .caption {
     min-height: 1.2rem;
     max-height: 1.2rem;
+    justify-self: stretch;
     text-align: left;
   }
 }

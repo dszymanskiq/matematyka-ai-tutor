@@ -6,11 +6,11 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
+import VoiceTutor from "./voice-tutor";
 
 type Stroke = { tool: Tool; points: Point[] };
 
@@ -22,7 +22,7 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
   return { x, y };
 }
 
-export default function Whiteboard({ children }: { children: ReactNode }) {
+export default function Whiteboard() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const strokes = useRef<Stroke[]>([]);
   const active = useRef<{
@@ -122,27 +122,6 @@ export default function Whiteboard({ children }: { children: ReactNode }) {
   return (
     <section className={styles.whiteboard} aria-label="Whiteboard">
       <header className={styles.toolbar}>
-        {children}
-        <div className={styles.tools} role="group" aria-label="Drawing tools">
-          <button
-            type="button"
-            aria-label="Pen"
-            aria-pressed={tool === "pen"}
-            title="Pen"
-            onClick={() => selectTool("pen")}
-          >
-            <LessonIcon name="pen" />
-          </button>
-          <button
-            type="button"
-            aria-label="Eraser"
-            aria-pressed={tool === "eraser"}
-            title="Eraser"
-            onClick={() => selectTool("eraser")}
-          >
-            <LessonIcon name="eraser" />
-          </button>
-        </div>
         <Link
           className={styles.back}
           href="/"
@@ -150,8 +129,29 @@ export default function Whiteboard({ children }: { children: ReactNode }) {
           title="Back to home"
         >
           <LessonIcon name="back" />
-          <span>Back to home</span>
         </Link>
+        <VoiceTutor>
+          <div className={styles.tools} role="group" aria-label="Drawing tools">
+            <button
+              type="button"
+              aria-label="Pen"
+              aria-pressed={tool === "pen"}
+              title="Pen"
+              onClick={() => selectTool("pen")}
+            >
+              <LessonIcon name="pen" />
+            </button>
+            <button
+              type="button"
+              aria-label="Eraser"
+              aria-pressed={tool === "eraser"}
+              title="Eraser"
+              onClick={() => selectTool("eraser")}
+            >
+              <LessonIcon name="eraser" />
+            </button>
+          </div>
+        </VoiceTutor>
       </header>
       <div className={styles.sheet} data-tool={tool}>
         <canvas
