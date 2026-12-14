@@ -10,6 +10,7 @@ import {
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
+import VoiceTutor from "./voice-tutor";
 
 type Stroke = { tool: Tool; points: Point[] };
 
@@ -30,6 +31,7 @@ export default function Whiteboard() {
     points: Point[] | null;
   } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
+  const [cursorReady, setCursorReady] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -69,6 +71,7 @@ export default function Whiteboard() {
     const point = boardPoint(event.nativeEvent, canvas.getBoundingClientRect());
     if (!point) return;
 
+    if (event.pointerType !== "touch") setCursorReady(true);
     const points = [point];
     canvas.setPointerCapture(event.pointerId);
     active.current = { pointerId: event.pointerId, tool, points };
@@ -77,6 +80,14 @@ export default function Whiteboard() {
   }
 
   function extendStroke(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (
+      !cursorReady &&
+      event.pointerType !== "touch" &&
+      (event.movementX || event.movementY)
+    ) {
+      setCursorReady(true);
+    }
+
     const current = active.current;
     if (!current || current.pointerId !== event.pointerId) return;
 
@@ -121,27 +132,6 @@ export default function Whiteboard() {
   return (
     <section className={styles.whiteboard} aria-label="Whiteboard">
       <header className={styles.toolbar}>
-        <h1>AI Tutor</h1>
-        <div className={styles.tools} role="group" aria-label="Drawing tools">
-          <button
-            type="button"
-            aria-label="Pen"
-            aria-pressed={tool === "pen"}
-            title="Pen"
-            onClick={() => selectTool("pen")}
-          >
-            <LessonIcon name="pen" />
-          </button>
-          <button
-            type="button"
-            aria-label="Eraser"
-            aria-pressed={tool === "eraser"}
-            title="Eraser"
-            onClick={() => selectTool("eraser")}
-          >
-            <LessonIcon name="eraser" />
-          </button>
-        </div>
         <Link
           className={styles.back}
           href="/"
@@ -149,10 +139,35 @@ export default function Whiteboard() {
           title="Back to home"
         >
           <LessonIcon name="back" />
-          <span>Back to home</span>
         </Link>
+        <VoiceTutor>
+          <div className={styles.tools} role="group" aria-label="Drawing tools">
+            <button
+              type="button"
+              aria-label="Pen"
+              aria-pressed={tool === "pen"}
+              title="Pen"
+              onClick={() => selectTool("pen")}
+            >
+              <LessonIcon name="pen" />
+            </button>
+            <button
+              type="button"
+              aria-label="Eraser"
+              aria-pressed={tool === "eraser"}
+              title="Eraser"
+              onClick={() => selectTool("eraser")}
+            >
+              <LessonIcon name="eraser" />
+            </button>
+          </div>
+        </VoiceTutor>
       </header>
-      <div className={styles.sheet} data-tool={tool}>
+      <div
+        className={styles.sheet}
+        data-tool={tool}
+        data-cursor-ready={cursorReady || undefined}
+      >
         <canvas
           ref={canvasRef}
           aria-label="Drawing area"

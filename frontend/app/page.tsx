@@ -7,7 +7,9 @@ export default function Home() {
       <div className={styles.content}>
         <header className={styles.intro}>
           <h1>AI Tutor</h1>
-          <p>Practice math on an interactive whiteboard.</p>
+          <p>
+            Talk through a topic you choose and take notes on the whiteboard.
+          </p>
         </header>
         <AuthPanel />
       </div>

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
+import { csrfToken } from "./csrf-token";
 import styles from "./home.module.css";
+import { prepareLessonAudio } from "./lesson-audio";
 
 type Account = {
   name: string;
@@ -37,24 +39,14 @@ async function postSession(
   path: "/api/login" | "/api/logout",
   credentials?: Credentials,
 ) {
-  const csrfResponse = await fetch("/sanctum/csrf-cookie", {
-    cache: "no-store",
-    headers: jsonHeaders,
-  });
-  if (!csrfResponse.ok) throw new Error("Could not initialize the session");
-
-  const cookiePrefix = "XSRF-TOKEN=";
-  const csrfCookie = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith(cookiePrefix));
-  if (!csrfCookie) throw new Error("Missing CSRF cookie");
+  const csrf = await csrfToken();
 
   return fetch(path, {
     method: "POST",
     headers: {
       ...jsonHeaders,
       "Content-Type": "application/json",
-      "X-XSRF-TOKEN": decodeURIComponent(csrfCookie.slice(cookiePrefix.length)),
+      "X-XSRF-TOKEN": csrf,
     },
     body: JSON.stringify(credentials),
   });
@@ -156,7 +148,12 @@ export default function AuthPanel() {
               {pending ? "Signing out…" : "Sign out"}
             </button>
           </div>
-          <Link className={styles.primary} href="/lessons/new" prefetch={false}>
+          <Link
+            className={styles.primary}
+            href="/lessons/new"
+            prefetch={false}
+            onNavigate={prepareLessonAudio}
+          >
             Start a new lesson
           </Link>
         </>

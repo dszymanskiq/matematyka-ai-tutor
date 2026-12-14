@@ -4,7 +4,7 @@ services:
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     depends_on:
-      laravel:
+      api:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(res => { if (!res.ok) process.exit(1) }).catch(() => process.exit(1))"]
@@ -12,7 +12,7 @@ services:
       timeout: 3s
       retries: 10
 
-  laravel:
+  api:
     build: ./backend/laravel
     environment:
       DB_CONNECTION: pgsql
@@ -54,11 +54,40 @@ services:
 
   tutor:
     build: ./backend/tutor
+    environment:
+      LARAVEL_URL: http://api:8000
+      TUTOR_PROVIDER: ${TUTOR_PROVIDER:-}
+      TUTOR_MAX_TOKENS: ${TUTOR_MAX_TOKENS:-}
+      TUTOR_REASONING_EFFORT: ${TUTOR_REASONING_EFFORT:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      TUTOR_MODEL: ${TUTOR_MODEL:-}
+      TUTOR_OPENAI_BASE_URL: ${TUTOR_OPENAI_BASE_URL:-}
+      TUTOR_OPENAI_API_KEY: ${TUTOR_OPENAI_API_KEY:-}
+      TUTOR_OPENROUTER_PROVIDERS: ${TUTOR_OPENROUTER_PROVIDERS:-}
+      PHONON_VOICE: ${PHONON_VOICE:-}
+    volumes:
+      - ${PHONON_MODEL_DIR:-./models/phonon}:/models/phonon:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
       interval: 3s
       timeout: 3s
       retries: 10
+
+  phonon-setup:
+    image: python:3.13-slim
+    profiles: [setup]
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    volumes:
+      - ${PHONON_MODEL_DIR:-./models/phonon}:/models/phonon
+      - ./backend/tutor/download_phonon.py:/download_phonon.py:ro
+    command:
+      - sh
+      - -ec
+      - |
+        python -m pip install --disable-pip-version-check --root-user-action=ignore --quiet huggingface-hub==2.7.0
+        exec python /download_phonon.py
 
 volumes:
   laravel_data:

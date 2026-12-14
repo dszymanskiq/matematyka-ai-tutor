@@ -1,0 +1,81 @@
+.identity {
+  display: grid;
+  min-width: 0;
+  grid-area: status;
+  gap: 0.2rem;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #355b46;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.status span {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 50%;
+  background: #8d9f93;
+}
+
+.status[data-phase="listening"] span,
+.status[data-phase="hearing"] span,
+.status[data-phase="speaking"] span {
+  background: #2e8a61;
+}
+
+.status[data-phase="thinking"] span,
+.status[data-phase="audio-blocked"] span {
+  background: #93610d;
+}
+
+.caption {
+  max-width: 48rem;
+  max-height: 2.5rem;
+  grid-area: caption;
+  justify-self: end;
+  overflow-y: auto;
+  color: #355b46;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.microphone {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  grid-area: microphone;
+  justify-self: end;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d6e0d7;
+  border-radius: 0.65rem;
+  background: #edf3ee;
+  color: #214f39;
+  cursor: pointer;
+}
+
+.microphone:hover {
+  background: #ddeade;
+}
+
+.microphone[data-phase="off"],
+.microphone[data-phase="audio-blocked"] {
+  background: #fbfcfa;
+  color: #596961;
+}
+
+@media (max-width: 42rem) {
+  .caption {
+    min-height: 1.2rem;
+    max-height: 1.2rem;
+    justify-self: stretch;
+    text-align: left;
+  }
+}
