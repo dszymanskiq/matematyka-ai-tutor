@@ -33,8 +33,8 @@ async function readReply<T>(response: Response): Promise<T> {
     throw new Error("Too many turns. Try again in a minute.");
   }
   if (!response.ok) {
-    const problem = await response.json();
-    throw new Error(problem.message ?? "Could not reach the tutor.");
+    const problem = await response.json().catch(() => null);
+    throw new Error(problem?.message ?? "Could not reach the tutor.");
   }
   return response.json();
 }

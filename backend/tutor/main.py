@@ -35,6 +35,7 @@ instructions = SystemMessage(
     "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
 )
 
+
 def openrouter_providers() -> list[str]:
     configured = os.environ.get("TUTOR_OPENROUTER_PROVIDERS", "").strip()
     if configured:
@@ -156,27 +157,21 @@ async def greeting(request: Request) -> SpokenReply:
 @app.post("/turns")
 def turn(
     request: Request,
+    recording: Annotated[UploadFile, File()],
     history: Annotated[str, Form(max_length=12_000)] = "[]",
-    message: Annotated[ShortText | None, Form()] = None,
-    recording: Annotated[UploadFile | None, File()] = None,
 ) -> Turn:
-    if (message is None) == (recording is None):
-        raise HTTPException(422, "Send a message or a recording.")
-
     try:
         previous = history_validator.validate_json(history)
     except ValidationError as error:
         raise HTTPException(422, "Invalid conversation history.") from error
 
-    transcript = message or ""
-    if recording is not None:
-        recording_bytes = recording.file.read(MAX_RECORDING_BYTES + 1)
-        if len(recording_bytes) > MAX_RECORDING_BYTES:
-            raise HTTPException(422, "The recording is too large.")
-        try:
-            transcript = transcribe(request.app.state.recognizer, recording_bytes)[:600]
-        except InvalidRecording as error:
-            raise HTTPException(422, str(error)) from error
+    recording_bytes = recording.file.read(MAX_RECORDING_BYTES + 1)
+    if len(recording_bytes) > MAX_RECORDING_BYTES:
+        raise HTTPException(422, "The recording is too large.")
+    try:
+        transcript = transcribe(request.app.state.recognizer, recording_bytes)[:600]
+    except InvalidRecording as error:
+        raise HTTPException(422, str(error)) from error
 
     messages = [instructions]
     messages.extend(

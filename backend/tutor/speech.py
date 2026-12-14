@@ -1,6 +1,5 @@
 import io
 import json
-import subprocess
 import wave
 from base64 import b64encode
 from pathlib import Path
@@ -10,7 +9,7 @@ from ptts import TTS, set_num_threads
 from vosk import KaldiRecognizer, Model, SetLogLevel
 
 SAMPLE_RATE = 16_000
-MAX_RECORDING_SECONDS = 25
+MAX_RECORDING_SECONDS = 24
 MAX_RECORDING_BYTES = 768 * 1024
 
 
@@ -30,20 +29,16 @@ def load_voice(model_path: Path) -> TTS:
 
 def transcribe(model: Model, recording: bytes) -> str:
     try:
-        pcm = subprocess.run(
-            [
-                "ffmpeg", "-nostdin", "-loglevel", "error",
-                "-protocol_whitelist", "pipe",
-                "-format_whitelist", "matroska,webm,ogg,mov,mp4,m4a,3gp,3g2,mj2,wav",
-                "-i", "pipe:0", "-map", "0:a:0", "-t", str(MAX_RECORDING_SECONDS),
-                "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "s16le", "pipe:1",
-            ],
-            input=recording,
-            capture_output=True,
-            check=True,
-            timeout=5,
-        ).stdout
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        with wave.open(io.BytesIO(recording), "rb") as wav:
+            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, SAMPLE_RATE):
+                raise wave.Error("Expected mono 16-bit PCM at 16 kHz")
+            frames = wav.getnframes()
+            if frames > MAX_RECORDING_SECONDS * SAMPLE_RATE:
+                raise InvalidRecording("That turn was too long. Try a shorter explanation.")
+            pcm = wav.readframes(frames)
+            if len(pcm) != frames * 2:
+                raise wave.Error("Incomplete recording")
+    except (EOFError, wave.Error) as error:
         raise InvalidRecording("Could not read the recording. Try again.") from error
 
     recognizer = KaldiRecognizer(model, SAMPLE_RATE)

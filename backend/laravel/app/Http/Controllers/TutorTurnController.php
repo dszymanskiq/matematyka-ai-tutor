@@ -18,22 +18,15 @@ class TutorTurnController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $turn = $request->validate([
-            'message' => ['required_without:recording', 'prohibits:recording', 'nullable', 'string', 'max:600'],
-            'recording' => ['required_without:message', 'nullable', 'file', 'max:768'],
+            'recording' => ['required', 'file', 'max:768'],
             'history' => ['nullable', 'json', 'max:12000'],
         ]);
 
-        $tutor = $this->tutor()->asMultipart();
-        $fields = ['history' => $turn['history'] ?? '[]'];
-        $recording = $request->file('recording');
+        $tutor = $this->tutor()->attach('recording', $request->file('recording')->getContent(), 'turn.wav');
 
-        if ($recording) {
-            $tutor->attach('recording', $recording->getContent(), 'recording');
-        } else {
-            $fields['message'] = $turn['message'];
-        }
-
-        return $this->forward('POST', '/turns', $tutor, ['multipart' => $fields]);
+        return $this->forward('POST', '/turns', $tutor, [
+            'multipart' => ['history' => $turn['history'] ?? '[]'],
+        ]);
     }
 
     private function tutor(): PendingRequest

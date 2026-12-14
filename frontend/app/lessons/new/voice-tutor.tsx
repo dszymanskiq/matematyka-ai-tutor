@@ -115,10 +115,9 @@ export default function VoiceTutor({ children }: { children: ReactNode }) {
       </div>
       {children}
       <p className={styles.caption} aria-live="polite">
-        {error ||
-          (phase === "audio-blocked"
-            ? "Select the microphone to enable sound."
-            : caption)}
+        {phase === "audio-blocked"
+          ? "Select the microphone to enable sound."
+          : [caption, error].filter(Boolean).join(" ")}
       </p>
       <button
         type="button"
