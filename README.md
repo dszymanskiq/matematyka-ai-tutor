@@ -20,9 +20,6 @@ Open [http://localhost:3000](http://localhost:3000), sign in, and start a
 lesson. Allow microphone access and pause after speaking to give the tutor a
 turn.
 
-When running Next.js outside Docker, set `LARAVEL_URL` and `TUTOR_URL` to the
-corresponding service URLs.
-
 ## Model configuration
 
 ### OpenAI-compatible endpoint
@@ -83,6 +80,11 @@ For the Polish male voice Michał, save the official
 [voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
 as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal`
 in `.env`.
+
+## Frontend development
+
+When running Next.js outside Docker, set `LARAVEL_URL` and `TUTOR_URL` in
+`frontend/.env.local` to service URLs reachable from your machine.
 
 ## Project layout
 
