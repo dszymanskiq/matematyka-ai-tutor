@@ -1,7 +1,7 @@
 import type { MicVAD } from "@ricky0123/vad-web";
 import { csrfToken } from "../../csrf-token";
 
-type Message = {
+export type LessonMessage = {
   role: "user" | "assistant";
   content: string;
 };
@@ -42,9 +42,9 @@ async function readReply<T>(response: Response): Promise<T> {
 export async function connectVoice(
   context: AudioContext,
   signal: AbortSignal,
+  history: LessonMessage[],
   events: ConversationEvents,
 ) {
-  const history: Message[] = [];
   let stream: MediaStream | undefined;
   let microphone: MicVAD | undefined;
   let playback: AudioBufferSourceNode | undefined;
@@ -71,16 +71,11 @@ export async function connectVoice(
     { once: true },
   );
 
-  async function play(
-    reply: SpokenReply,
-    request: AbortController,
-    onComplete?: () => void,
-  ) {
+  async function play(reply: SpokenReply, request: AbortController) {
     if (request.signal.aborted) return;
+    events.caption(reply.reply);
     if (!reply.audio) {
-      events.caption(reply.reply);
       events.error("The tutor's voice is unavailable.");
-      onComplete?.();
       events.phase("listening");
       return;
     }
@@ -96,12 +91,10 @@ export async function connectVoice(
     source.connect(context.destination);
     source.onended = () => {
       playback = undefined;
-      onComplete?.();
       events.phase("listening");
     };
     playback = source;
     source.start();
-    events.caption(reply.reply);
     events.phase("speaking");
   }
 
@@ -124,10 +117,12 @@ export async function connectVoice(
     openMicrophone(),
     import("@ricky0123/vad-web"),
     csrfToken(signal),
-    fetch("/api/tutor/greeting", {
-      headers: { Accept: "application/json" },
-      signal,
-    }).then(readReply<SpokenReply>),
+    history.length === 0
+      ? fetch("/api/tutor/greeting", {
+          headers: { Accept: "application/json" },
+          signal,
+        }).then(readReply<SpokenReply>)
+      : null,
   ]);
   signal.throwIfAborted();
   if (context.state !== "running") {
@@ -156,7 +151,7 @@ export async function connectVoice(
       new Blob([recording], { type: "audio/wav" }),
       "turn.wav",
     );
-    body.set("history", JSON.stringify(history.slice(-8)));
+    body.set("history", JSON.stringify(history));
 
     try {
       const response = await fetch("/api/tutor/turns", {
@@ -168,10 +163,11 @@ export async function connectVoice(
       const reply = await readReply<Turn>(response);
       if (request.signal.aborted) return;
 
-      history.push({ role: "user", content: reply.transcript });
-      await play(reply, request, () => {
-        history.push({ role: "assistant", content: reply.reply });
-      });
+      history.push(
+        { role: "user", content: reply.transcript },
+        { role: "assistant", content: reply.reply },
+      );
+      await play(reply, request);
     } catch (error) {
       if (request.signal.aborted) return;
       events.error(
@@ -219,6 +215,12 @@ export async function connectVoice(
   }
   signal.throwIfAborted();
 
-  await play(greeting, opening);
+  if (opening.signal.aborted) return;
+  if (greeting) {
+    history.push({ role: "assistant", content: greeting.reply });
+    await play(greeting, opening);
+  } else {
+    events.phase("listening");
+  }
   if (pending === opening) pending = undefined;
 }

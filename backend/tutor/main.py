@@ -15,7 +15,7 @@ from langchain_openai import ChatOpenAI
 from ollama import ResponseError
 from openai import OpenAIError
 from ptts import TTS
-from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import BaseModel, StringConstraints, TypeAdapter, ValidationError
 
 from speech import (
     MAX_RECORDING_BYTES,
@@ -75,6 +75,8 @@ def chat_model() -> BaseChatModel:
             max_tokens = 512
         else:
             extra_body["reasoning"] = {"enabled": False}
+    if openrouter:
+        extra_body["plugins"] = [{"id": "context-compression", "enabled": False}]
     if providers:
         routing = {"only": providers, "allow_fallbacks": len(providers) > 1}
         if len(providers) > 1:
@@ -97,12 +99,9 @@ def chat_model() -> BaseChatModel:
 tutor = chat_model()
 
 
-ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)]
-
-
 class Message(BaseModel):
     role: Literal["user", "assistant"]
-    content: ShortText
+    content: Annotated[str, StringConstraints(min_length=1)]
 
 
 class SpokenReply(BaseModel):
@@ -114,7 +113,7 @@ class Turn(SpokenReply):
     transcript: str
 
 
-history_validator = TypeAdapter(Annotated[list[Message], Field(max_length=8)])
+history_validator = TypeAdapter(list[Message])
 
 
 def reply_audio(voice: TTS | None, text: str) -> str | None:
@@ -158,7 +157,7 @@ async def greeting(request: Request) -> SpokenReply:
 def turn(
     request: Request,
     recording: Annotated[UploadFile, File()],
-    history: Annotated[str, Form(max_length=12_000)] = "[]",
+    history: Annotated[str, Form()] = "[]",
 ) -> Turn:
     try:
         previous = history_validator.validate_json(history)
@@ -169,7 +168,7 @@ def turn(
     if len(recording_bytes) > MAX_RECORDING_BYTES:
         raise HTTPException(422, "The recording is too large.")
     try:
-        transcript = transcribe(request.app.state.recognizer, recording_bytes)[:600]
+        transcript = transcribe(request.app.state.recognizer, recording_bytes)
     except InvalidRecording as error:
         raise HTTPException(422, str(error)) from error
 
@@ -181,7 +180,7 @@ def turn(
     messages.append(HumanMessage(transcript))
 
     try:
-        reply = tutor.invoke(messages).text.strip()[:600]
+        reply = tutor.invoke(messages).text.strip()
     except (ConnectionError, HTTPError, OpenAIError, ResponseError) as error:
         raise HTTPException(503, "The tutor is unavailable.") from error
     if not reply:

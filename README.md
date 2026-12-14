@@ -25,6 +25,7 @@ docker compose up --build --wait
 
 Open [http://localhost:3000](http://localhost:3000), sign in, and start a
 lesson. Allow microphone access and pause after speaking to give the tutor a
+turn. The full conversation stays in the lesson tab and is sent with each
 turn.
 
 Set `OLLAMA_URL` if Ollama is reachable from Docker at an address other than
@@ -47,8 +48,8 @@ in order. For example, `'["together","baseten"]'` allows BaseTen as a fallback.
 The list takes precedence over `TUTOR_OPENROUTER_PROVIDER`.
 
 For another OpenAI-compatible endpoint, set its URL and model with both
-provider settings empty. The chat model receives the transcript and recent
-messages. Voice detection, transcription, and playback run locally.
+provider settings empty. The chat model receives the transcript and lesson
+history. Voice detection, transcription, and playback run locally.
 
 ## Project layout
 

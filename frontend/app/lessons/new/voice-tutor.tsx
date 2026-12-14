@@ -9,7 +9,11 @@ import {
 } from "react";
 import { takeLessonAudio } from "../../lesson-audio";
 import LessonIcon from "./lesson-icon";
-import { connectVoice, type VoicePhase } from "./voice-conversation";
+import {
+  connectVoice,
+  type LessonMessage,
+  type VoicePhase,
+} from "./voice-conversation";
 import styles from "./voice-tutor.module.css";
 
 type Phase = "off" | VoicePhase;
@@ -25,6 +29,7 @@ const labels: Record<Phase, string> = {
 };
 
 export default function VoiceTutor({ children }: { children: ReactNode }) {
+  const history = useRef<LessonMessage[]>([]);
   const session = useRef<{
     controller: AbortController;
     context: AudioContext;
@@ -51,7 +56,7 @@ export default function VoiceTutor({ children }: { children: ReactNode }) {
     setPhase("opening");
     setError("");
 
-    void connectVoice(context, controller.signal, {
+    void connectVoice(context, controller.signal, history.current, {
       phase: setPhase,
       caption: setCaption,
       error: setError,

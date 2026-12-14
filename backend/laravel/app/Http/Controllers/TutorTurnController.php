@@ -19,7 +19,7 @@ class TutorTurnController extends Controller
     {
         $turn = $request->validate([
             'recording' => ['required', 'file', 'max:768'],
-            'history' => ['nullable', 'json', 'max:12000'],
+            'history' => ['nullable', 'json'],
         ]);
 
         $tutor = $this->tutor()->attach('recording', $request->file('recording')->getContent(), 'turn.wav');
