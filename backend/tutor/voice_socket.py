@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import logging
 import os
 import re
@@ -24,10 +25,14 @@ instructions = SystemMessage(
     "Na początku lekcji krótko się przywitaj i zapytaj ucznia, czego chce się nauczyć. "
     "Odpowiadaj bezpośrednio, krótko i w języku ucznia. "
     "Mów pełnymi zdaniami, bez skrótów. Zapisuj liczby i symbole słowami. "
+    "Jeśli wiadomość zawiera obraz tablicy, odczytaj pracę ucznia z obrazu i uwzględnij ją razem z wypowiedzią. "
     "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
 )
 lesson_start = HumanMessage("Zaczynamy lekcję.")
 sentence_end = re.compile(r"""[.!?…]+[”’"»)]*(?=\s)""")
+board_image_prefix = "data:image/png;base64,"
+max_board_image_bytes = 384 * 1024
+max_board_image_edge = 1280
 
 
 class LessonMessage(BaseModel):
@@ -39,6 +44,27 @@ class VoiceCommand(BaseModel):
     type: Literal["start", "finish", "cancel"]
     turn: Annotated[int, Field(ge=0)]
     history: list[LessonMessage] = Field(default_factory=list)
+    record_audio: bool = True
+    board_image: str | None = Field(
+        default=None, max_length=len(board_image_prefix) + 4 * (max_board_image_bytes // 3),
+    )
+
+
+def valid_board_image(image: str) -> bool:
+    if not image.startswith(board_image_prefix):
+        return False
+    try:
+        png = base64.b64decode(image[len(board_image_prefix):], validate=True)
+    except ValueError:
+        return False
+    if not png.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") or len(png) > max_board_image_bytes:
+        return False
+    width = int.from_bytes(png[16:20], "big")
+    height = int.from_bytes(png[20:24], "big")
+    return (
+        0 < width <= max_board_image_edge and 0 < height <= max_board_image_edge
+        and png.endswith(b"IEND\xaeB\x60\x82")
+    )
 
 
 async def send_error(socket: WebSocket, turn: int, message: str) -> None:
@@ -144,13 +170,21 @@ async def reply_to_turn(
             return
         access.raise_for_status()
 
+        if command.board_image is not None and not valid_board_image(command.board_image):
+            await send_error(socket, turn, "Could not read the whiteboard image.")
+            return
         transcript = await run_in_threadpool(recording.finish) if recording else None
         messages: list[BaseMessage] = [instructions, lesson_start]
         messages.extend(
             HumanMessage(item.content) if item.role == "user" else AIMessage(item.content)
             for item in command.history
         )
-        if transcript is not None:
+        if command.board_image is not None:
+            messages.append(HumanMessage(content=[
+                {"type": "text", "text": transcript or "Uczeń skończył pisać na tablicy. Odnieś się krótko do jego pracy."},
+                {"type": "image_url", "image_url": {"url": command.board_image}},
+            ]))
+        elif transcript is not None:
             messages.append(HumanMessage(transcript))
         await stream_reply(socket, tutor, turn, messages, transcript)
     except InvalidRecording as error:
@@ -217,11 +251,11 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
                     active_turn = command.turn if command.type == "start" else None
                     recording = (
                         await run_in_threadpool(SpeechRecognition, socket.app.state.recognizer)
-                        if command.type == "start" else None
+                        if command.type == "start" and command.record_audio else None
                     )
                 elif command.turn == active_turn:
-                    if recording is None and (command.turn != 0 or command.history):
-                        await send_error(socket, command.turn, "A recording is required after the lesson starts.")
+                    if recording is None and command.board_image is None and (command.turn != 0 or command.history):
+                        await send_error(socket, command.turn, "Speech or a whiteboard image is required.")
                     else:
                         response = asyncio.create_task(reply_to_turn(socket, api_client, tutor, command, recording))
                     recording = None

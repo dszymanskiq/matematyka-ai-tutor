@@ -6,8 +6,10 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { takeLessonAudio } from "../../lesson-audio";
+import type { LessonBoard } from "./board-snapshot";
 import LessonIcon from "./lesson-icon";
 import {
   connectVoice,
@@ -28,7 +30,13 @@ const labels: Record<Phase, string> = {
   speaking: "Tutor is speaking",
 };
 
-export default function VoiceTutor({ children }: { children: ReactNode }) {
+export default function VoiceTutor({
+  children,
+  board,
+}: {
+  children: ReactNode;
+  board: RefObject<LessonBoard>;
+}) {
   const history = useRef<LessonMessage[]>([]);
   const session = useRef<{
     controller: AbortController;
@@ -70,13 +78,19 @@ export default function VoiceTutor({ children }: { children: ReactNode }) {
       );
     }
 
-    void connectVoice(context, controller.signal, history.current, {
-      phase: setPhase,
-      caption: setCaption,
-      error: setError,
-      disconnected: connectionFailed,
-    }).catch(connectionFailed);
-  }, []);
+    void connectVoice(
+      context,
+      controller.signal,
+      history.current,
+      board.current,
+      {
+        phase: setPhase,
+        caption: setCaption,
+        error: setError,
+        disconnected: connectionFailed,
+      },
+    ).catch(connectionFailed);
+  }, [board]);
 
   useEffect(() => {
     let mounted = true;
