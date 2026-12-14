@@ -29,7 +29,7 @@ export default function Whiteboard() {
     canvas: null,
     drawing: false,
     revision: 0,
-    reviewedRevision: 0,
+    reviewed: { revision: 0, fingerprint: "" },
     lastStrokeAt: 0,
   });
   const strokes = useRef<Stroke[]>([]);

@@ -1,5 +1,9 @@
 import type { MicVAD } from "@ricky0123/vad-web";
-import { captureBoard, type LessonBoard } from "./board-snapshot";
+import {
+  captureBoard,
+  type BoardRevision,
+  type LessonBoard,
+} from "./board-snapshot";
 import { createVoicePlayback } from "./voice-playback";
 
 export type LessonMessage = {
@@ -65,11 +69,10 @@ export async function connectVoice(
   let replyRate: number | null = null;
   const recent: Float32Array[] = [];
   let started = false;
-  let sentBoardRevision = board.reviewedRevision;
-  let attachedBoardRevision = 0;
+  let sentBoard = board.reviewed;
+  let attachedBoard: BoardRevision | undefined;
   let scheduledInput = 0;
   let boardTimer: number | undefined;
-  let snapshot: { revision: number; image: Promise<string | null> } | undefined;
 
   const playback = createVoicePlayback(
     context,
@@ -136,13 +139,12 @@ export async function connectVoice(
       case "reply":
         if (event.transcript !== null) {
           history.push({ role: "user", content: event.transcript });
-        } else if (attachedBoardRevision) {
+        } else if (attachedBoard) {
           history.push({ role: "user", content: "I updated the whiteboard." });
         }
-        board.reviewedRevision = Math.max(
-          board.reviewedRevision,
-          attachedBoardRevision,
-        );
+        if (attachedBoard && attachedBoard.revision > board.reviewed.revision) {
+          board.reviewed = attachedBoard;
+        }
         history.push({ role: "assistant", content: event.reply });
         events.caption(event.reply);
         if (!replyRate) events.error("The tutor's voice is unavailable.");
@@ -192,7 +194,7 @@ export async function connectVoice(
 
   function startTurn(recordAudio: boolean) {
     turn += 1;
-    attachedBoardRevision = 0;
+    attachedBoard = undefined;
     replyRate = null;
     playback.stop();
     events.caption("");
@@ -218,13 +220,10 @@ export async function connectVoice(
 
   async function finishBoardTurn(input: number, revision: number) {
     if (signal.aborted || input !== scheduledInput || !board.canvas) return;
-    if (snapshot?.revision !== revision) {
-      snapshot = {
-        revision,
-        image: captureBoard(board.canvas).catch(() => null),
-      };
-    }
-    const image = await snapshot.image;
+    const previous = speech === "pending" ? board.reviewed : sentBoard;
+    const image = await captureBoard(board.canvas, previous.fingerprint).catch(
+      () => null,
+    );
     if (
       signal.aborted ||
       input !== scheduledInput ||
@@ -232,16 +231,20 @@ export async function connectVoice(
     )
       return;
 
-    sentBoardRevision = revision;
-    if (!image) {
-      snapshot = undefined;
-      events.error("Could not share the whiteboard.");
+    sentBoard = {
+      revision,
+      fingerprint: image?.fingerprint ?? sentBoard.fingerprint,
+    };
+    if (!image?.dataUrl) {
+      if (!image) events.error("Could not share the whiteboard.");
+      else if (image.fingerprint === board.reviewed.fingerprint)
+        board.reviewed = sentBoard;
       if (speech === "pending") finishTurn();
       return;
     }
     if (speech !== "pending") startTurn(false);
-    attachedBoardRevision = revision;
-    finishTurn(image);
+    attachedBoard = sentBoard;
+    finishTurn(image.dataUrl);
   }
 
   function scheduleTurn() {
@@ -257,10 +260,9 @@ export async function connectVoice(
       return;
 
     // A spoken turn can include a board image from an interrupted reply.
-    const previousRevision =
-      speech === "pending" ? board.reviewedRevision : sentBoardRevision;
+    const previous = speech === "pending" ? board.reviewed : sentBoard;
     const revision = board.revision;
-    if (revision > previousRevision) {
+    if (revision > previous.revision) {
       const readyAt = Math.max(
         board.lastStrokeAt + boardIdleMs,
         speechConfirmationDeadline,
