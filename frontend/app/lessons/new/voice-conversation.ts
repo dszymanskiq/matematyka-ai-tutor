@@ -37,6 +37,7 @@ const sampleRate = 16_000;
 const maxTurnSamples = 24 * sampleRate;
 const leadFrames = 18;
 const boardIdleMs = 3_000;
+const speechConfirmationMs = 1_000;
 
 function encodePcm(samples: Float32Array): ArrayBuffer {
   const buffer = new ArrayBuffer(samples.length * 2);
@@ -59,7 +60,7 @@ export async function connectVoice(
   let microphone: MicVAD | undefined;
   let turn = 0;
   let speech: "idle" | "recording" | "pending" | "discarding" = "idle";
-  let speechDetected = false;
+  let speechConfirmationDeadline = 0;
   let recordedSamples = 0;
   let replyRate: number | null = null;
   const recent: Float32Array[] = [];
@@ -250,7 +251,6 @@ export async function connectVoice(
       !started ||
       signal.aborted ||
       board.drawing ||
-      speechDetected ||
       speech === "recording" ||
       speech === "discarding"
     )
@@ -261,13 +261,13 @@ export async function connectVoice(
       speech === "pending" ? board.reviewedRevision : sentBoardRevision;
     const revision = board.revision;
     if (revision > previousRevision) {
-      const delay = Math.max(
-        0,
-        board.lastStrokeAt + boardIdleMs - performance.now(),
+      const readyAt = Math.max(
+        board.lastStrokeAt + boardIdleMs,
+        speechConfirmationDeadline,
       );
       boardTimer = window.setTimeout(
         () => void finishBoardTurn(input, revision),
-        delay,
+        Math.max(0, readyAt - performance.now()),
       );
     } else if (speech === "pending") {
       finishTurn();
@@ -317,7 +317,7 @@ export async function connectVoice(
       }
     },
     onSpeechStart: () => {
-      speechDetected = true;
+      speechConfirmationDeadline = performance.now() + speechConfirmationMs;
       scheduleTurn();
     },
     onSpeechRealStart: () => {
@@ -333,7 +333,7 @@ export async function connectVoice(
       recent.length = 0;
     },
     onSpeechEnd: () => {
-      speechDetected = false;
+      speechConfirmationDeadline = 0;
       if (speech === "recording") {
         speech = "pending";
         events.phase("listening");
@@ -343,7 +343,7 @@ export async function connectVoice(
       scheduleTurn();
     },
     onVADMisfire: () => {
-      speechDetected = false;
+      speechConfirmationDeadline = 0;
       scheduleTurn();
     },
   });
