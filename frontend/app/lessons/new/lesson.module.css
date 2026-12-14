@@ -124,16 +124,16 @@
   width: 100%;
   height: 100%;
   touch-action: none;
-  cursor: crosshair;
+  cursor: default;
 }
 
-.sheet[data-tool="pen"] canvas {
+.sheet[data-cursor-ready][data-tool="pen"] canvas {
   cursor:
     url("/whiteboard/pencil-cursor.svg") 6 24,
     crosshair;
 }
 
-.sheet[data-tool="eraser"] canvas {
+.sheet[data-cursor-ready][data-tool="eraser"] canvas {
   cursor:
     url("/whiteboard/eraser-cursor.svg") 12 17,
     crosshair;

@@ -31,6 +31,7 @@ export default function Whiteboard() {
     points: Point[] | null;
   } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
+  const [cursorReady, setCursorReady] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -70,6 +71,7 @@ export default function Whiteboard() {
     const point = boardPoint(event.nativeEvent, canvas.getBoundingClientRect());
     if (!point) return;
 
+    if (event.pointerType !== "touch") setCursorReady(true);
     const points = [point];
     canvas.setPointerCapture(event.pointerId);
     active.current = { pointerId: event.pointerId, tool, points };
@@ -78,6 +80,14 @@ export default function Whiteboard() {
   }
 
   function extendStroke(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (
+      !cursorReady &&
+      event.pointerType !== "touch" &&
+      (event.movementX || event.movementY)
+    ) {
+      setCursorReady(true);
+    }
+
     const current = active.current;
     if (!current || current.pointerId !== event.pointerId) return;
 
@@ -153,7 +163,11 @@ export default function Whiteboard() {
           </div>
         </VoiceTutor>
       </header>
-      <div className={styles.sheet} data-tool={tool}>
+      <div
+        className={styles.sheet}
+        data-tool={tool}
+        data-cursor-ready={cursorReady || undefined}
+      >
         <canvas
           ref={canvasRef}
           aria-label="Drawing area"
