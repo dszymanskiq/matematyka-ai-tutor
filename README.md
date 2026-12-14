@@ -7,7 +7,8 @@ and use the board for notes and sketches.
 
 1. Copy [`.env.example`](.env.example) to `.env` in the repository root.
 2. Set `DEMO_EMAIL` and `DEMO_PASSWORD` to create a demo account, then use a [model configuration example](#model-configuration) to connect your model.
-3. [Download Phonon](#voice) to enable spoken replies.
+3. For spoken replies, [accept the Phonon terms and get a read token](#voice),
+   then run `docker compose run --rm phonon-setup`.
 
 Start the services from the repository root.
 
