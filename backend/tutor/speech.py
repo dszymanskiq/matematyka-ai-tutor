@@ -38,6 +38,7 @@ class SpeechRecognition:
         self.bytes_received += len(pcm)
         if self.bytes_received > MAX_RECORDING_BYTES:
             raise InvalidRecording("That turn was too long. Try a shorter explanation.")
+        # Each 16-bit PCM sample takes two bytes.
         if len(pcm) % 2:
             raise InvalidRecording("Could not read the recording. Try again.")
         if self.recognizer.AcceptWaveform(pcm):
