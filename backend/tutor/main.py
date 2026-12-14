@@ -29,17 +29,29 @@ def openrouter_providers() -> list[str]:
 
 
 def chat_model() -> BaseChatModel:
-    model = os.environ.get("TUTOR_MODEL", "qwen3:1.7b")
+    provider = os.environ.get("TUTOR_PROVIDER", "").strip()
     base_url = os.environ.get("TUTOR_OPENAI_BASE_URL", "").strip()
-    if not base_url:
+    model = os.environ.get("TUTOR_MODEL", "").strip()
+    if not provider and base_url:
+        raise RuntimeError("Set TUTOR_PROVIDER to 'openai' or 'ollama'.")
+
+    if provider in ("", "ollama"):
+        ollama_model = os.environ.get("OLLAMA_MODEL", "").strip()
+        if not provider:
+            ollama_model = ollama_model or model
         return ChatOllama(
             base_url=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
-            model=model,
+            model=ollama_model or "qwen3:1.7b",
             reasoning=False,
             temperature=0,
             num_predict=140,
             client_kwargs={"timeout": 25},
         )
+
+    if provider != "openai":
+        raise RuntimeError("TUTOR_PROVIDER must be 'openai' or 'ollama'.")
+    if not base_url or not model:
+        raise RuntimeError("Set TUTOR_OPENAI_BASE_URL and TUTOR_MODEL to use an OpenAI-compatible endpoint.")
 
     providers = openrouter_providers()
     openrouter = urlsplit(base_url).hostname == "openrouter.ai"

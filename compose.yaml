@@ -56,8 +56,10 @@ services:
     build: ./backend/tutor
     environment:
       LARAVEL_URL: http://api:8000
+      TUTOR_PROVIDER: ${TUTOR_PROVIDER:-}
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
-      TUTOR_MODEL: ${TUTOR_MODEL:-qwen3:1.7b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      TUTOR_MODEL: ${TUTOR_MODEL:-}
       TUTOR_OPENAI_BASE_URL: ${TUTOR_OPENAI_BASE_URL:-}
       TUTOR_OPENAI_API_KEY: ${TUTOR_OPENAI_API_KEY:-}
       TUTOR_OPENROUTER_PROVIDERS: ${TUTOR_OPENROUTER_PROVIDERS:-}

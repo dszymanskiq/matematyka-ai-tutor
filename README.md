@@ -7,6 +7,7 @@ A voice-first math tutor with an interactive whiteboard.
 Configure DeepSeek through OpenRouter in the root `.env`.
 
 ```dotenv
+TUTOR_PROVIDER=openai
 TUTOR_OPENAI_BASE_URL=https://openrouter.ai/api/v1
 TUTOR_OPENAI_API_KEY=your_openrouter_key
 TUTOR_MODEL=deepseek/deepseek-v4.1-flash-1017
@@ -45,13 +46,16 @@ in `.env`.
 ## Other model endpoints
 
 For a local model, start [Ollama](https://ollama.com/), run `ollama pull qwen3:1.7b`,
-set `TUTOR_MODEL=qwen3:1.7b`, and leave `TUTOR_OPENAI_BASE_URL` empty.
+and set `TUTOR_PROVIDER=ollama` and `OLLAMA_MODEL=qwen3:1.7b`.
 Override `OLLAMA_URL` if Ollama is reachable at a different address than
 `http://host.docker.internal:11434` from Docker.
 
-For another OpenAI-compatible endpoint, set `TUTOR_OPENAI_BASE_URL` and
-`TUTOR_MODEL`, provide `TUTOR_OPENAI_API_KEY` if required, and leave
-`TUTOR_OPENROUTER_PROVIDERS` empty.
+For another OpenAI-compatible endpoint, set `TUTOR_PROVIDER=openai`,
+`TUTOR_OPENAI_BASE_URL`, and `TUTOR_MODEL`. Provide `TUTOR_OPENAI_API_KEY` if
+required and leave `TUTOR_OPENROUTER_PROVIDERS` empty.
+
+Keep both configurations in `.env` and change `TUTOR_PROVIDER` to switch.
+Run `docker compose up -d --wait tutor` to apply the change.
 
 The chat model receives the transcript and lesson history. Voice detection,
 transcription, and playback run locally.
