@@ -9,10 +9,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/me', function (Request $request): JsonResponse {
     return response()->json($request->user()->only(['id', 'name', 'email']))
         ->header('Cache-Control', 'no-store, private');
-})->middleware('auth:sanctum');
-
-Route::get('/tutor/access', fn () => response()->noContent())
-    ->middleware(['auth:sanctum', 'throttle:24,1']);
+})->middleware(['auth:sanctum', 'throttle:24,1']);
 
 Route::get('/health', function (): JsonResponse {
     try {

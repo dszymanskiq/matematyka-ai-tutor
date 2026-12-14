@@ -71,7 +71,7 @@ async def reply_to_turn(
 ) -> None:
     turn = command.turn
     try:
-        access = await laravel.get("/api/tutor/access")
+        access = await laravel.get("/api/me")
         if access.status_code in (401, 403):
             await socket.close(code=1008, reason="Your session expired. Go back and sign in again.")
             return
