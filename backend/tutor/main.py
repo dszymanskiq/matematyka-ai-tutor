@@ -34,7 +34,7 @@ def chat_model() -> BaseChatModel:
     model = os.environ.get("TUTOR_MODEL", "").strip()
     reasoning_effort = os.environ.get("TUTOR_REASONING_EFFORT", "").strip() or None
     try:
-        max_tokens = int(os.environ.get("TUTOR_MAX_TOKENS", "").strip() or "3072")
+        max_tokens = int(os.environ.get("TUTOR_MAX_TOKENS", "").strip() or "5000")
         if max_tokens < 1:
             raise ValueError
     except ValueError:

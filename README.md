@@ -56,7 +56,7 @@ Both configurations can stay in `.env`. Change `TUTOR_PROVIDER` and run
 `docker compose up -d --wait tutor` to apply the change.
 
 `TUTOR_MAX_TOKENS` caps generated tokens for either connection and defaults to
-`3072`. The budget covers speech and drawing commands and may also cover
+`5000`. The budget covers speech and drawing commands and may also cover
 reasoning tokens.
 Set `TUTOR_REASONING_EFFORT` to a level your model and provider accept, such as
 `low`, `medium`, or `high`. Ollama also accepts `on` for models that use a
