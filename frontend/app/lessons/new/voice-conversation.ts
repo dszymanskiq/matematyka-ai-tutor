@@ -65,7 +65,7 @@ export async function connectVoice(
     () => events.phase("speaking"),
     () => events.phase("listening"),
   );
-  const url = new URL("/api/tutor/voice", window.location.href);
+  const url = new URL("/tutor/voice", window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url);
   socket.binaryType = "arraybuffer";

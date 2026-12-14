@@ -4,7 +4,7 @@
 
 - `frontend/` contains the student interface. Next.js forwards same-origin requests for `/api/*` and `/sanctum/csrf-cookie` to Laravel.
 - Keep the public API, authentication, and persistent lesson state in `backend/laravel/`.
-- Implement tutor turns in `backend/tutor/`. Next.js forwards the voice WebSocket to FastAPI. FastAPI checks the session and turn limits with Laravel.
+- Implement tutor turns in `backend/tutor/`. Next.js forwards `/tutor/voice` to the FastAPI WebSocket. FastAPI checks the session and turn limits with Laravel.
 
 ## Run and verify
 

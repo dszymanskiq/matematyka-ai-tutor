@@ -8,7 +8,7 @@ if (!tutorUrl) throw new Error("TUTOR_URL must be set.");
 const config: NextConfig = {
   async rewrites() {
     return [
-      { source: "/api/tutor/voice", destination: `${tutorUrl}/voice` },
+      { source: "/tutor/voice", destination: `${tutorUrl}/voice` },
       {
         source: "/sanctum/csrf-cookie",
         destination: `${laravelUrl}/sanctum/csrf-cookie`,
