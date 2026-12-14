@@ -203,7 +203,8 @@ export async function connectVoice(
     startOnLoad: false,
     positiveSpeechThreshold: 0.62,
     negativeSpeechThreshold: 0.34,
-    preSpeechPadMs: 300,
+    // The recent buffer already supplies the audio before speech starts.
+    preSpeechPadMs: 0,
     minSpeechMs: 224,
     redemptionMs: 750,
     onFrameProcessed: (_probabilities, frame) => {
