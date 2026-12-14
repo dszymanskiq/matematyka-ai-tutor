@@ -69,8 +69,8 @@ speech transcript.
 
 ### Whiteboard vision
 
-Set `TUTOR_BOARD_VISION=true` in `.env` if your model accepts images. During the
-voice session, the tutor receives a compressed snapshot of the whiteboard after
+Choose a model that supports image input so the tutor can read the whiteboard.
+During a voice session, the tutor receives a compressed whiteboard snapshot after
 three seconds without a stroke. When you write and speak together, your transcript
 and the snapshot go in one model request after both inputs have settled. The
 snapshot contains the drawing area and is capped at 1280 px on its longest edge.

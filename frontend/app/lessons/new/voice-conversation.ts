@@ -23,7 +23,6 @@ type ConversationEvents = {
 };
 
 type TutorEvent =
-  | { type: "ready"; boardVision: boolean }
   | { type: "audio"; turn: number; sampleRate: number }
   | {
       type: "reply";
@@ -65,7 +64,6 @@ export async function connectVoice(
   let replyRate: number | null = null;
   const recent: Float32Array[] = [];
   let started = false;
-  let boardVision = false;
   let sentBoardRevision = board.reviewedRevision;
   let attachedBoardRevision = 0;
   let scheduledInput = 0;
@@ -128,11 +126,6 @@ export async function connectVoice(
     }
 
     const event: TutorEvent = JSON.parse(data);
-    if (event.type === "ready") {
-      boardVision = event.boardVision;
-      scheduleTurn();
-      return;
-    }
     if (event.turn !== turn) return;
 
     switch (event.type) {
@@ -256,17 +249,18 @@ export async function connectVoice(
     if (
       !started ||
       signal.aborted ||
+      board.drawing ||
+      speechDetected ||
       speech === "recording" ||
       speech === "discarding"
     )
       return;
-    if (boardVision && (board.drawing || speechDetected)) return;
 
     // A spoken turn can include a board image from an interrupted reply.
     const previousRevision =
       speech === "pending" ? board.reviewedRevision : sentBoardRevision;
     const revision = board.revision;
-    if (boardVision && revision > previousRevision) {
+    if (revision > previousRevision) {
       const delay = Math.max(
         0,
         board.lastStrokeAt + boardIdleMs - performance.now(),

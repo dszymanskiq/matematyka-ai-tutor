@@ -170,13 +170,9 @@ async def reply_to_turn(
             return
         access.raise_for_status()
 
-        if command.board_image is not None:
-            if not socket.app.state.board_vision:
-                await send_error(socket, turn, "Whiteboard sharing is disabled.")
-                return
-            if not valid_board_image(command.board_image):
-                await send_error(socket, turn, "Could not read the whiteboard image.")
-                return
+        if command.board_image is not None and not valid_board_image(command.board_image):
+            await send_error(socket, turn, "Could not read the whiteboard image.")
+            return
         transcript = await run_in_threadpool(recording.finish) if recording else None
         messages: list[BaseMessage] = [instructions, lesson_start]
         messages.extend(
@@ -221,7 +217,6 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
             return
 
         await socket.accept()
-        await socket.send_json({"type": "ready", "boardVision": socket.app.state.board_vision})
         recording = None
         active_turn = 0
         response = None
