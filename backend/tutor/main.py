@@ -39,9 +39,11 @@ def chat_model() -> BaseChatModel:
         ollama_model = os.environ.get("OLLAMA_MODEL", "").strip()
         if not provider:
             ollama_model = ollama_model or model
+        if not ollama_model:
+            raise RuntimeError("Set OLLAMA_MODEL to the name of a model installed in Ollama.")
         return ChatOllama(
             base_url=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
-            model=ollama_model or "qwen3:1.7b",
+            model=ollama_model,
             reasoning=False,
             temperature=0,
             num_predict=140,
