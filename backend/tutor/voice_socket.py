@@ -7,7 +7,7 @@ from contextlib import aclosing
 from typing import Annotated, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
-from httpx import AsyncClient, HTTPError
+from httpx import AsyncClient, HTTPError, HTTPStatusError
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from ollama import ResponseError
@@ -32,6 +32,8 @@ instructions = SystemMessage(
     'Use "actions":[] for an ordinary greeting or when no drawing would help. '
     "When drawing helps or the learner asks for it, choose the content, color and placement yourself. "
     "Carry out polite drawing requests in the current turn, including requests phrased as questions. "
+    "Drawing commands add marks to the tutor layer. For requests to erase the learner's marks, "
+    "explain how to use the Eraser tool on the toolbar. Never draw over existing ink to simulate erasing. "
     "Use the supplied board dimensions and image to choose free space. The origin is at the top left. "
     "Coordinates, sizes and line widths are in pixels of the supplied board image. "
     'A path is {"type":"path","points":[[80,100],[180,100]],"color":"#235d46","width":3}; '
@@ -261,8 +263,14 @@ async def reply_to_turn(
         await stream_reply(socket, tutor, turn, messages, transcript, board_size)
     except InvalidRecording as error:
         await send_error(socket, turn, str(error))
-    except (ConnectionError, HTTPError, OpenAIError, ResponseError):
-        await send_error(socket, turn, "The tutor is unavailable. Try again shortly.")
+    except (ConnectionError, HTTPError, OpenAIError, ResponseError) as error:
+        status = error.response.status_code if isinstance(error, HTTPStatusError) else getattr(error, "status_code", None)
+        logger.warning("Tutor turn %s failed (%s, HTTP status %s).", turn, type(error).__name__, status)
+        message = (
+            "The model service is rate limited. Try again shortly."
+            if status == 429 else "The tutor is unavailable. Try again shortly."
+        )
+        await send_error(socket, turn, message)
 
 
 async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
