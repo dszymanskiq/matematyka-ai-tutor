@@ -79,6 +79,7 @@ def chat_model() -> BaseChatModel:
         )
     if openrouter:
         extra_body["plugins"] = [{"id": "context-compression", "enabled": False}]
+        extra_body["response_format"] = {"type": "json_object"}
     if providers:
         routing = {"only": providers, "allow_fallbacks": len(providers) > 1}
         if len(providers) > 1:

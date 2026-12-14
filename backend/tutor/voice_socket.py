@@ -31,6 +31,7 @@ instructions = SystemMessage(
     'Return exactly one JSON object with "say" (ready-to-speak text) first and "actions" (drawing commands) second. '
     'Use "actions":[] for an ordinary greeting or when no drawing would help. '
     "When drawing helps or the learner asks for it, choose the content, color and placement yourself. "
+    "Carry out polite drawing requests in the current turn, including requests phrased as questions. "
     "Use the supplied board dimensions and image to choose free space. The origin is at the top left. "
     "Coordinates, sizes and line widths are in pixels of the supplied board image. "
     'A path is {"type":"path","points":[[80,100],[180,100]],"color":"#235d46","width":3}; '
@@ -165,7 +166,11 @@ async def stream_reply(
         drawing_error = False
         try:
             reply = parse_reply(response)
-        except ValidationError:
+        except ValidationError as error:
+            logger.warning(
+                "Invalid tutor reply in turn %s (%s, %s characters).",
+                turn, error.errors(include_input=False)[0]["type"], len(response),
+            )
             say, complete = streamed_say(response)
             if not complete or not 0 < len(say.strip()) <= 2000:
                 message = (
