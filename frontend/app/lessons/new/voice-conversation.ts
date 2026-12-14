@@ -1,4 +1,5 @@
 import type { MicVAD } from "@ricky0123/vad-web";
+import { captureBoard, type LessonBoard } from "./board-snapshot";
 import { createVoicePlayback } from "./voice-playback";
 
 export type LessonMessage = {
@@ -22,6 +23,7 @@ type ConversationEvents = {
 };
 
 type TutorEvent =
+  | { type: "ready"; boardVision: boolean }
   | { type: "audio"; turn: number; sampleRate: number }
   | {
       type: "reply";
@@ -35,6 +37,7 @@ type TutorEvent =
 const sampleRate = 16_000;
 const maxTurnSamples = 24 * sampleRate;
 const leadFrames = 18;
+const boardIdleMs = 3_000;
 
 function encodePcm(samples: Float32Array): ArrayBuffer {
   const buffer = new ArrayBuffer(samples.length * 2);
@@ -50,15 +53,24 @@ export async function connectVoice(
   context: AudioContext,
   signal: AbortSignal,
   history: LessonMessage[],
+  board: LessonBoard,
   events: ConversationEvents,
 ) {
   let stream: MediaStream | undefined;
   let microphone: MicVAD | undefined;
   let turn = 0;
-  let recording = false;
+  let speech: "idle" | "recording" | "pending" | "discarding" = "idle";
+  let speechDetected = false;
   let recordedSamples = 0;
   let replyRate: number | null = null;
   const recent: Float32Array[] = [];
+  let started = false;
+  let boardVision = false;
+  let sentBoardRevision = board.reviewedRevision;
+  let attachedBoardRevision = 0;
+  let scheduledInput = 0;
+  let boardTimer: number | undefined;
+  let snapshot: { revision: number; image: Promise<string | null> } | undefined;
 
   const playback = createVoicePlayback(
     context,
@@ -96,6 +108,8 @@ export async function connectVoice(
   signal.addEventListener(
     "abort",
     () => {
+      window.clearTimeout(boardTimer);
+      if (board.onChange === scheduleTurn) board.onChange = undefined;
       socket.close();
       playback.stop();
       stream?.getTracks().forEach((track) => track.stop());
@@ -114,6 +128,11 @@ export async function connectVoice(
     }
 
     const event: TutorEvent = JSON.parse(data);
+    if (event.type === "ready") {
+      boardVision = event.boardVision;
+      scheduleTurn();
+      return;
+    }
     if (event.turn !== turn) return;
 
     switch (event.type) {
@@ -123,13 +142,20 @@ export async function connectVoice(
       case "reply":
         if (event.transcript !== null) {
           history.push({ role: "user", content: event.transcript });
+        } else if (attachedBoardRevision) {
+          history.push({ role: "user", content: "I updated the whiteboard." });
         }
+        board.reviewedRevision = Math.max(
+          board.reviewedRevision,
+          attachedBoardRevision,
+        );
         history.push({ role: "assistant", content: event.reply });
         events.caption(event.reply);
         if (!replyRate) events.error("The tutor's voice is unavailable.");
         break;
       case "error":
-        recording = false;
+        if (speech === "recording") speech = "discarding";
+        else if (speech === "pending") speech = "idle";
         replyRate = null;
         playback.stop();
         events.error(event.message);
@@ -170,19 +196,100 @@ export async function connectVoice(
     events.phase("opening");
   }
 
-  function finishTurn() {
+  function startTurn(recordAudio: boolean) {
+    turn += 1;
+    attachedBoardRevision = 0;
+    replyRate = null;
+    playback.stop();
+    events.caption("");
+    events.error("");
+    socket.send(
+      JSON.stringify({ type: "start", turn, record_audio: recordAudio }),
+    );
+  }
+
+  function finishTurn(boardImage?: string) {
     if (signal.aborted || socket.readyState !== WebSocket.OPEN) return;
-    recording = false;
+    speech = "idle";
     events.phase("thinking");
-    socket.send(JSON.stringify({ type: "finish", turn, history }));
+    socket.send(
+      JSON.stringify({
+        type: "finish",
+        turn,
+        history,
+        board_image: boardImage,
+      }),
+    );
+  }
+
+  async function finishBoardTurn(input: number, revision: number) {
+    if (signal.aborted || input !== scheduledInput || !board.canvas) return;
+    if (snapshot?.revision !== revision) {
+      snapshot = {
+        revision,
+        image: captureBoard(board.canvas).catch(() => null),
+      };
+    }
+    const image = await snapshot.image;
+    if (
+      signal.aborted ||
+      input !== scheduledInput ||
+      socket.readyState !== WebSocket.OPEN
+    )
+      return;
+
+    sentBoardRevision = revision;
+    if (!image) {
+      snapshot = undefined;
+      events.error("Could not share the whiteboard.");
+      if (speech === "pending") finishTurn();
+      return;
+    }
+    if (speech !== "pending") startTurn(false);
+    attachedBoardRevision = revision;
+    finishTurn(image);
+  }
+
+  function scheduleTurn() {
+    const input = ++scheduledInput;
+    window.clearTimeout(boardTimer);
+    if (
+      !started ||
+      signal.aborted ||
+      speech === "recording" ||
+      speech === "discarding"
+    )
+      return;
+    if (boardVision && (board.drawing || speechDetected)) return;
+
+    // A spoken turn can include a board image from an interrupted reply.
+    const previousRevision =
+      speech === "pending" ? board.reviewedRevision : sentBoardRevision;
+    const revision = board.revision;
+    if (boardVision && revision > previousRevision) {
+      const delay = Math.max(
+        0,
+        board.lastStrokeAt + boardIdleMs - performance.now(),
+      );
+      boardTimer = window.setTimeout(
+        () => void finishBoardTurn(input, revision),
+        delay,
+      );
+    } else if (speech === "pending") {
+      finishTurn();
+    }
   }
 
   function sendFrame(frame: Float32Array) {
-    if (signal.aborted || !recording || socket.readyState !== WebSocket.OPEN)
+    if (
+      signal.aborted ||
+      speech !== "recording" ||
+      socket.readyState !== WebSocket.OPEN
+    )
       return;
     recordedSamples += frame.length;
     if (recordedSamples > maxTurnSamples) {
-      recording = false;
+      speech = "discarding";
       socket.send(JSON.stringify({ type: "cancel", turn }));
       events.error("That turn was too long. Try a shorter explanation.");
       events.phase("listening");
@@ -209,25 +316,41 @@ export async function connectVoice(
     redemptionMs: 750,
     onFrameProcessed: (_probabilities, frame) => {
       if (signal.aborted) return;
-      recent.push(frame);
-      if (recent.length > leadFrames) recent.shift();
-      sendFrame(frame);
+      if (speech === "recording") sendFrame(frame);
+      else {
+        recent.push(frame);
+        if (recent.length > leadFrames) recent.shift();
+      }
+    },
+    onSpeechStart: () => {
+      speechDetected = true;
+      scheduleTurn();
     },
     onSpeechRealStart: () => {
       if (signal.aborted || socket.readyState !== WebSocket.OPEN) return;
-      turn += 1;
-      replyRate = null;
-      playback.stop();
-      events.caption("");
-      events.error("");
+      if (speech !== "pending") {
+        startTurn(true);
+        recordedSamples = 0;
+      }
+      speech = "recording";
+      scheduleTurn();
       events.phase("hearing");
-      socket.send(JSON.stringify({ type: "start", turn }));
-      recording = true;
-      recordedSamples = 0;
       for (const frame of recent) sendFrame(frame);
+      recent.length = 0;
     },
     onSpeechEnd: () => {
-      if (recording) finishTurn();
+      speechDetected = false;
+      if (speech === "recording") {
+        speech = "pending";
+        events.phase("listening");
+      } else if (speech === "discarding") {
+        speech = "idle";
+      }
+      scheduleTurn();
+    },
+    onVADMisfire: () => {
+      speechDetected = false;
+      scheduleTurn();
     },
   });
 
@@ -240,6 +363,9 @@ export async function connectVoice(
   }
   signal.throwIfAborted();
 
+  started = true;
+  board.onChange = scheduleTurn;
   if (history.length === 0 && turn === 0) finishTurn();
   else if (turn === 0) events.phase("listening");
+  scheduleTurn();
 }

@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import type { LessonBoard } from "./board-snapshot";
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
@@ -23,7 +25,13 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
 }
 
 export default function Whiteboard() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const board = useRef<LessonBoard>({
+    canvas: null,
+    drawing: false,
+    revision: 0,
+    reviewedRevision: 0,
+    lastStrokeAt: 0,
+  });
   const strokes = useRef<Stroke[]>([]);
   const active = useRef<{
     pointerId: number;
@@ -33,8 +41,12 @@ export default function Whiteboard() {
   const [tool, setTool] = useState<Tool>("pen");
   const [cursorReady, setCursorReady] = useState(false);
 
+  const setCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    board.current.canvas = canvas;
+  }, []);
+
   useEffect(() => {
-    const canvas = canvasRef.current;
+    const canvas = board.current.canvas;
     if (!canvas) return;
     const context = canvas.getContext("2d");
     if (!context) return;
@@ -77,6 +89,8 @@ export default function Whiteboard() {
     active.current = { pointerId: event.pointerId, tool, points };
     strokes.current.push({ tool, points });
     paintStroke(context, tool, points);
+    board.current.drawing = true;
+    board.current.onChange?.();
   }
 
   function extendStroke(event: ReactPointerEvent<HTMLCanvasElement>) {
@@ -127,6 +141,11 @@ export default function Whiteboard() {
 
     if (event.type === "pointerup") extendStroke(event);
     active.current = null;
+    const currentBoard = board.current;
+    currentBoard.drawing = false;
+    currentBoard.revision += 1;
+    currentBoard.lastStrokeAt = performance.now();
+    currentBoard.onChange?.();
   }
 
   return (
@@ -140,7 +159,7 @@ export default function Whiteboard() {
         >
           <LessonIcon name="back" />
         </Link>
-        <VoiceTutor>
+        <VoiceTutor board={board}>
           <div className={styles.tools} role="group" aria-label="Drawing tools">
             <button
               type="button"
@@ -169,7 +188,7 @@ export default function Whiteboard() {
         data-cursor-ready={cursorReady || undefined}
       >
         <canvas
-          ref={canvasRef}
+          ref={setCanvas}
           aria-label="Drawing area"
           onPointerDown={startStroke}
           onPointerMove={extendStroke}

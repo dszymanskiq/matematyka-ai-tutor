@@ -67,6 +67,14 @@ The lesson tab keeps conversation history in memory, and reloading the lesson
 clears it. For each reply, the configured model receives the history and any new
 speech transcript.
 
+### Whiteboard vision
+
+Set `TUTOR_BOARD_VISION=true` in `.env` if your model accepts images. During the
+voice session, the tutor receives a compressed snapshot of the whiteboard after
+three seconds without a stroke. When you write and speak together, your transcript
+and the snapshot go in one model request after both inputs have settled. The
+snapshot contains the drawing area and is capped at 1280 px on its longest edge.
+
 ## Voice
 
 Docker installs Vosk Small PL for speech recognition. For Polish playback,

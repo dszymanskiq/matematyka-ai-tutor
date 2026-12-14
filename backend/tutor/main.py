@@ -104,6 +104,7 @@ tutor = chat_model()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.board_vision = os.environ.get("TUTOR_BOARD_VISION", "").strip().lower() == "true"
     app.state.recognizer = load_recognizer(os.environ["VOSK_MODEL_PATH"])
     model_path = Path(os.environ.get("PHONON_MODEL_PATH", "/models/phonon"))
     app.state.voice = None
