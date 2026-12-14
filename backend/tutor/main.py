@@ -35,6 +35,19 @@ instructions = SystemMessage(
     "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu."
 )
 
+def openrouter_providers() -> list[str]:
+    configured = os.environ.get("TUTOR_OPENROUTER_PROVIDERS", "").strip()
+    if configured:
+        slug = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+        try:
+            return TypeAdapter(list[slug]).validate_json(configured)
+        except ValidationError:
+            raise RuntimeError("TUTOR_OPENROUTER_PROVIDERS must be a JSON array of provider slugs.") from None
+
+    provider = os.environ.get("TUTOR_OPENROUTER_PROVIDER", "").strip()
+    return [provider] if provider else []
+
+
 def chat_model() -> BaseChatModel:
     model = os.environ.get("TUTOR_MODEL", "qwen3:1.7b")
     base_url = os.environ.get("TUTOR_OPENAI_BASE_URL", "").strip()
@@ -48,16 +61,19 @@ def chat_model() -> BaseChatModel:
             client_kwargs={"timeout": 25},
         )
 
-    provider = os.environ.get("TUTOR_OPENROUTER_PROVIDER", "").strip()
+    providers = openrouter_providers()
     openrouter = urlsplit(base_url).hostname == "openrouter.ai"
     api_key = os.environ.get("TUTOR_OPENAI_API_KEY", "").strip()
     extra_body = {}
-    if openrouter or provider:
+    if openrouter or providers:
         if not api_key:
             raise RuntimeError("Set TUTOR_OPENAI_API_KEY to use OpenRouter.")
         extra_body["reasoning"] = {"enabled": False}
-    if provider:
-        extra_body["provider"] = {"only": [provider], "allow_fallbacks": False}
+    if providers:
+        routing = {"only": providers, "allow_fallbacks": len(providers) > 1}
+        if len(providers) > 1:
+            routing["order"] = providers
+        extra_body["provider"] = routing
 
     return ChatOpenAI(
         base_url=base_url,

@@ -55,16 +55,20 @@ restart the tutor service.
 TUTOR_OPENAI_BASE_URL=https://openrouter.ai/api/v1
 TUTOR_OPENAI_API_KEY=your_openrouter_key
 TUTOR_MODEL=deepseek/deepseek-v4.1-flash-1017
-TUTOR_OPENROUTER_PROVIDER=together
+TUTOR_OPENROUTER_PROVIDERS='["together"]'
 ```
 
 ```sh
 docker compose up --build --wait tutor
 ```
 
-OpenRouter is restricted to the configured provider, with fallbacks disabled.
-For another OpenAI-compatible endpoint, set its base URL and model, and leave
-`TUTOR_OPENROUTER_PROVIDER` empty. An empty base URL selects Ollama.
+OpenRouter tries the providers in list order and stays within the list. For
+example, `TUTOR_OPENROUTER_PROVIDERS='["together","baseten"]'` tries Together
+first and can use BaseTen as a fallback. The list takes precedence over the
+single-provider setting `TUTOR_OPENROUTER_PROVIDER`.
+
+For another OpenAI-compatible endpoint, set its base URL and model with both
+provider settings empty. An empty base URL selects Ollama.
 
 Voice detection, Vosk transcription, and Phonon playback run locally.
 The configured chat model receives the transcript and recent messages.
