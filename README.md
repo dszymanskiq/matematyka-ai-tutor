@@ -32,6 +32,11 @@ Set `OLLAMA_URL` if Ollama is reachable from Docker at an address other than
 `http://host.docker.internal:11434`. When running Next.js outside Docker, set
 `LARAVEL_URL` and `TUTOR_URL` to the corresponding service URLs.
 
+For the Polish male voice Michał, save the official
+[voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
+as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal`
+in `.env`.
+
 ## OpenRouter
 
 For DeepSeek through Together, set the following values in `.env`.

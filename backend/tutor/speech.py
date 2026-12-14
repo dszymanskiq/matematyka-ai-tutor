@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import Generator
 from pathlib import Path
 
@@ -21,7 +22,10 @@ def load_recognizer(model_path: str) -> Model:
 
 def load_voice(model_path: Path) -> TTS:
     set_num_threads(2)
-    return TTS(str(model_path), lang="pl", device="cpu", quant="q8_0")
+    name = os.environ.get("PHONON_VOICE", "").strip()
+    if name and not (model_path / "voices" / f"{name}.safetensors").is_file():
+        raise FileNotFoundError(f"Local Phonon voice {name!r} is missing from the model's voices directory")
+    return TTS(str(model_path), lang="pl", device="cpu", quant="q8_0", voice=name or None)
 
 
 class SpeechRecognition:

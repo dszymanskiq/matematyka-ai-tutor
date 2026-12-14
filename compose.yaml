@@ -62,6 +62,7 @@ services:
       TUTOR_OPENAI_API_KEY: ${TUTOR_OPENAI_API_KEY:-}
       TUTOR_OPENROUTER_PROVIDERS: ${TUTOR_OPENROUTER_PROVIDERS:-}
       TUTOR_OPENROUTER_PROVIDER: ${TUTOR_OPENROUTER_PROVIDER:-}
+      PHONON_VOICE: ${PHONON_VOICE:-}
     volumes:
       - ${PHONON_MODEL_DIR:-./models/phonon}:/models/phonon:ro
     healthcheck:
