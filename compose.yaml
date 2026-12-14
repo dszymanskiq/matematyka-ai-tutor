@@ -4,7 +4,7 @@ services:
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     depends_on:
-      laravel:
+      api:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(res => { if (!res.ok) process.exit(1) }).catch(() => process.exit(1))"]
@@ -12,7 +12,7 @@ services:
       timeout: 3s
       retries: 10
 
-  laravel:
+  api:
     build: ./backend/laravel
     environment:
       DB_CONNECTION: pgsql
@@ -55,7 +55,7 @@ services:
   tutor:
     build: ./backend/tutor
     environment:
-      LARAVEL_URL: http://laravel:8000
+      LARAVEL_URL: http://api:8000
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       TUTOR_MODEL: ${TUTOR_MODEL:-qwen3:1.7b}
       TUTOR_OPENAI_BASE_URL: ${TUTOR_OPENAI_BASE_URL:-}
