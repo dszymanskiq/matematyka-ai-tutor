@@ -1,0 +1,89 @@
+.card {
+  display: grid;
+  gap: 0.65rem;
+  padding: clamp(0.75rem, 3vw, 1rem);
+  border: 1px solid #d6e0d7;
+  border-radius: 0.85rem;
+  background: #f5f8f3;
+}
+
+.heading,
+.levelRow,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.heading {
+  justify-content: space-between;
+}
+
+.heading h3 {
+  font-size: 0.96rem;
+  font-weight: 650;
+}
+
+.saved,
+.detection {
+  font-size: 0.75rem;
+  color: #355b46;
+}
+
+.saved {
+  padding: 0.15rem 0.45rem;
+  border-radius: 0.45rem;
+  background: #e4efe5;
+}
+
+.hint {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #496052;
+}
+
+.levelRow meter {
+  flex: 1;
+  min-width: 4rem;
+  accent-color: #235d46;
+}
+
+.detection {
+  min-width: 6rem;
+  text-align: right;
+}
+
+.detection[data-detected="true"] {
+  font-weight: 650;
+  color: #235d46;
+}
+
+.transcript {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #dce5dc;
+  border-radius: 0.65rem;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.transcript p {
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: #496052;
+}
+
+.transcript output {
+  display: block;
+  min-height: 1.35rem;
+  max-height: 5rem;
+  overflow: auto;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.actions button {
+  min-height: 2rem;
+  padding: 0.35rem 0.65rem;
+}

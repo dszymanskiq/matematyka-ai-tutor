@@ -83,32 +83,51 @@ or areas.
 ## Voice
 
 Docker downloads a [Q4 build of NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF)
-(CC BY 4.0, about 399 MiB) for local CPU speech recognition in Polish and other
-supported languages.
+(CC BY 4.0, about 399 MiB) for local CPU speech recognition. Parakeet detects the
+spoken input language automatically.
 
-For Polish playback,
-accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
-(CC BY-NC 4.0) and create a [Hugging Face read token](https://huggingface.co/settings/tokens).
-Run the one-time setup and paste the token when prompted.
+Set `TUTOR_LANGUAGE` in `.env` to choose the tutor's spoken language and its
+local Phonon model. English (`en`) is the default. These languages are
+available in both Parakeet and Phonon.
+
+| Code | Language |
+| --- | --- |
+| `de` | German |
+| `en` | English |
+| `es` | Spanish |
+| `fi` | Finnish |
+| `fr` | French |
+| `it` | Italian |
+| `nl` | Dutch |
+| `pl` | Polish |
+| `pt` | Portuguese |
+| `sv` | Swedish |
+
+For spoken replies, accept the terms on the corresponding
+[Phonon 40M model page](https://huggingface.co/gradium), such as
+[Phonon 40M EN](https://huggingface.co/gradium/phonon-40m-en), and create a
+[Hugging Face read token](https://huggingface.co/settings/tokens). Use the model
+named `gradium/phonon-40m-<code>`. Run the setup and paste the token when
+prompted, or provide `HF_TOKEN` in `.env` for non-interactive setup.
 
 ```sh
 docker compose run --rm phonon-setup
+docker compose up -d --wait tutor
 ```
 
-Docker downloads the model to `PHONON_MODEL_DIR`, which defaults to
-`./models/phonon`. For non-interactive setup, provide `HF_TOKEN` in `.env`.
-If the tutor is already running, run `docker compose restart tutor` to load
-the downloaded model.
+Setup places the model in a language subdirectory of `PHONON_MODEL_DIR`, which
+defaults to `./models/phonon`. The app also supports an existing Polish model at
+the root of that directory for `TUTOR_LANGUAGE=pl`.
 
-The browser detects speech and streams audio to the tutor. Parakeet transcribes
-each speaking turn once the learner pauses.
-Phonon synthesizes each completed sentence locally as the model writes the rest
-of the reply.
+Open **Tutor settings → Microphone calibration** to sample your room and voice,
+see a live transcript, and save speech detection settings for your microphone
+in this browser. During lessons, Parakeet transcribes each speaking turn once
+you pause. Phonon synthesizes each completed sentence as the model writes.
 
 For the Polish male voice Michał, save the official
 [voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
-as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal`
-in `.env`.
+as `models/phonon/pl/voices/michal.safetensors` in a new installation and set
+`TUTOR_LANGUAGE=pl` and `PHONON_VOICE=michal` in `.env`.
 
 ## Frontend development
 

@@ -16,5 +16,5 @@ ADD --checksum=sha256:addef407ab841eef45739e78920fd8c00e63f78eaa823c490e600e0ab5
     https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF/resolve/dff69b0e675921ffd5a6133f5fbe2aac690d3ec3/parakeet-tdt-0.6b-v3-q4_k.gguf \
     ${PARAKEET_MODEL_PATH}
 
-COPY drawing.py history.py main.py speech.py voice_socket.py ./
+COPY drawing.py history.py main.py speech.py speech_language.py voice_socket.py ./
 CMD [".venv/bin/uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

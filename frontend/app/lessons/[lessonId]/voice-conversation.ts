@@ -1,5 +1,13 @@
 import type { MicVAD } from "@ricky0123/vad-web";
 import {
+  encodePcm,
+  openMicrophone,
+  sampleRate,
+  thresholdsFor,
+  vadAssets,
+  voiceSocketUrl,
+} from "../../microphone";
+import {
   captureBoard,
   type BoardImage,
   type LessonBoard,
@@ -54,21 +62,10 @@ type TutorEvent =
   | { type: "done"; turn: number }
   | { type: "error"; turn: number; message: string };
 
-const sampleRate = 16_000;
 const maxTurnSamples = 24 * sampleRate;
 const leadFrames = 18;
 const boardIdleMs = 3_000;
 const speechConfirmationMs = 1_000;
-
-function encodePcm(samples: Float32Array): ArrayBuffer {
-  const buffer = new ArrayBuffer(samples.length * 2);
-  const pcm = new DataView(buffer);
-  for (let index = 0; index < samples.length; index += 1) {
-    const sample = Math.max(-1, Math.min(1, samples[index]));
-    pcm.setInt16(index * 2, sample * (sample < 0 ? 32768 : 32767), true);
-  }
-  return buffer;
-}
 
 export async function connectVoice(
   context: AudioContext,
@@ -78,7 +75,6 @@ export async function connectVoice(
   events: ConversationEvents,
 ) {
   const { history } = transcript;
-  let stream: MediaStream | undefined;
   let microphone: MicVAD | undefined;
   let turn = 0;
   let speech: "idle" | "recording" | "pending" | "discarding" = "idle";
@@ -99,9 +95,7 @@ export async function connectVoice(
     () => events.phase("speaking"),
     () => void finishReply(),
   );
-  const url = new URL("/tutor/voice", window.location.href);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(url);
+  const socket = new WebSocket(voiceSocketUrl());
   socket.binaryType = "arraybuffer";
 
   const connected = new Promise<void>((resolve, reject) => {
@@ -134,7 +128,6 @@ export async function connectVoice(
       if (board.onChange === scheduleTurn) board.onChange = undefined;
       socket.close();
       playback.stop();
-      stream?.getTracks().forEach((track) => track.stop());
       void microphone?.destroy().catch(() => undefined);
       void context.close().catch(() => undefined);
     },
@@ -210,23 +203,8 @@ export async function connectVoice(
     }
   });
 
-  async function openMicrophone() {
-    const input = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        channelCount: 1,
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    });
-    if (signal.aborted) input.getTracks().forEach((track) => track.stop());
-    signal.throwIfAborted();
-    stream = input;
-    return input;
-  }
-
   const [input, { MicVAD }] = await Promise.all([
-    openMicrophone(),
+    openMicrophone(signal),
     import("@ricky0123/vad-web"),
     connected,
   ]);
@@ -385,21 +363,14 @@ export async function connectVoice(
   }
 
   const vad = await MicVAD.new({
-    model: "v5",
-    baseAssetPath: "/vad/",
-    onnxWASMBasePath: "/vad/",
+    ...vadAssets,
+    ...thresholdsFor(input),
     ortConfig: (ort) => {
       ort.env.wasm.numThreads = 1;
     },
     audioContext: context,
     getStream: async () => input,
     startOnLoad: false,
-    positiveSpeechThreshold: 0.62,
-    negativeSpeechThreshold: 0.34,
-    // The recent buffer already supplies the audio before speech starts.
-    preSpeechPadMs: 0,
-    minSpeechMs: 224,
-    redemptionMs: 750,
     onFrameProcessed: (_probabilities, frame) => {
       if (signal.aborted) return;
       if (speech === "recording") sendFrame(frame);

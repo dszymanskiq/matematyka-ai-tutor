@@ -22,7 +22,7 @@ class ParakeetRecognizer:
         self.session = Session(model_path, backend="parakeet", n_threads=4, use_gpu=False)
         self.lock = Lock()
 
-    def transcribe(self, pcm: bytearray) -> str:
+    def transcribe(self, pcm: bytes | bytearray) -> str:
         samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
         try:
             with self.lock:
@@ -37,12 +37,12 @@ class ParakeetRecognizer:
             self.session.close()
 
 
-def load_voice(model_path: Path) -> TTS:
+def load_voice(model_path: Path, language: str) -> TTS:
     set_num_threads(2)
     name = os.environ.get("PHONON_VOICE", "").strip()
     if name and not (model_path / "voices" / f"{name}.safetensors").is_file():
         raise FileNotFoundError(f"Local Phonon voice {name!r} is missing from the model's voices directory")
-    return TTS(str(model_path), lang="pl", device="cpu", quant="q8_0", voice=name or None)
+    return TTS(str(model_path), lang=language, device="cpu", quant="q8_0", voice=name or None)
 
 
 class SpeechRecognition:
