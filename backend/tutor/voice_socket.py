@@ -3,7 +3,7 @@ import base64
 import logging
 import os
 import re
-from contextlib import aclosing
+from contextlib import aclosing, suppress
 from typing import Annotated, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -169,14 +169,17 @@ async def stream_reply(
                 turn, error.errors(include_input=False)[0]["type"], len(response), finish_reason,
             )
             say, complete = streamed_say(response)
-            if not complete or not 0 < len(say.strip()) <= 2000:
+            reply = None
+            if complete:
+                with suppress(ValidationError):
+                    reply = TutorReply(say=say, actions=[])
+            if reply is None:
                 message = (
                     "The tutor reached its token limit. Try a simpler request."
                     if finish_reason == "length" else "The tutor returned an invalid reply."
                 )
                 await send_error(socket, turn, message)
                 return
-            reply = TutorReply(say=say, actions=[])
             drawing_error = (
                 "The tutor reached its token limit before finishing the drawing."
                 if finish_reason == "length" else "Could not draw the tutor's reply."
