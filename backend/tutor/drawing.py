@@ -1,12 +1,20 @@
 import json
 import re
+from math import hypot
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
-BoardSize = tuple[Annotated[int, Field(gt=0, le=1280)], Annotated[int, Field(gt=0, le=1280)]]
-Coordinate = Annotated[float, Field(ge=0, le=1280, allow_inf_nan=False)]
+max_board_edge = 1280
+# A stroke can reach the whole board once its radius covers the board diagonal.
+max_stroke_width = 2 * hypot(max_board_edge, max_board_edge)
+
+BoardEdge = Annotated[int, Field(strict=True, gt=0, le=max_board_edge)]
+BoardSize = tuple[BoardEdge, BoardEdge]
+Coordinate = Annotated[float, Field(strict=True, ge=0, le=max_board_edge, allow_inf_nan=False)]
 Point = tuple[Coordinate, Coordinate]
+StrokeWidth = Annotated[float, Field(strict=True, gt=0, le=max_stroke_width, allow_inf_nan=False)]
+FontSize = Annotated[float, Field(strict=True, gt=0, le=max_board_edge, allow_inf_nan=False)]
 Color = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 
 
@@ -16,8 +24,8 @@ class Path(BaseModel):
     type: Literal["path"]
     points: Annotated[list[Point], Field(min_length=2, max_length=256)]
     color: Color = "#235d46"
-    width: Annotated[float, Field(ge=0.5, le=40, allow_inf_nan=False)] = 3
-    closed: bool = False
+    width: StrokeWidth = 3
+    closed: StrictBool = False
     fill: Color | None = None
 
 
@@ -28,7 +36,7 @@ class Label(BaseModel):
     at: Point
     value: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     color: Color = "#235d46"
-    size: Annotated[float, Field(ge=8, le=160, allow_inf_nan=False)] = 24
+    size: FontSize = 24
 
 
 class EraseArea(BaseModel):
@@ -45,7 +53,7 @@ class ErasePath(BaseModel):
     type: Literal["erase_path"]
     target: Literal["learner", "tutor", "both"]
     points: Annotated[list[Point], Field(min_length=2, max_length=256)]
-    width: Annotated[float, Field(ge=1, le=160, allow_inf_nan=False)]
+    width: StrokeWidth
 
 
 DrawingAction = Annotated[Path | Label | EraseArea | ErasePath, Field(discriminator="type")]

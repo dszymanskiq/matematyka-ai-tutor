@@ -16,7 +16,7 @@ from ptts import TTS
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from drawing import BoardSize, TutorReply, parse_reply, streamed_say
+from drawing import BoardSize, TutorReply, max_board_edge, parse_reply, streamed_say
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
 
 logger = logging.getLogger(__name__)
@@ -52,7 +52,6 @@ lesson_start = HumanMessage("Zaczynamy lekcję.")
 sentence_end = re.compile(r"""[.!?…]+[”’"»)]*(?=\s)""")
 board_image_prefix = "data:image/png;base64,"
 max_board_image_bytes = 384 * 1024
-max_board_image_edge = 1280
 
 
 class LessonMessage(BaseModel):
@@ -83,7 +82,7 @@ def board_image_size(image: str) -> BoardSize | None:
     width = int.from_bytes(png[16:20], "big")
     height = int.from_bytes(png[20:24], "big")
     if (
-        0 < width <= max_board_image_edge and 0 < height <= max_board_image_edge
+        0 < width <= max_board_edge and 0 < height <= max_board_edge
         and png.endswith(b"IEND\xaeB\x60\x82")
     ):
         return width, height
