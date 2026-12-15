@@ -1,10 +1,12 @@
 import type { BoardFrame, TutorDrawing } from "./tutor-drawing";
 
 export type BoardRevision = { revision: number; fingerprint: string | null };
+export type BoardSize = { width: number; height: number };
 
 export type LessonBoard = {
   canvas: HTMLCanvasElement | null;
   tutorCanvas: HTMLCanvasElement | null;
+  size: BoardSize | null;
   draw?: (drawing: TutorDrawing) => void;
   drawing: boolean;
   revision: number;
@@ -26,8 +28,8 @@ export async function captureBoard(
   board: LessonBoard,
   previousFingerprint?: string | null,
 ): Promise<BoardImage | null> {
-  const canvas = board.canvas;
-  if (!canvas?.width || !canvas.height) return null;
+  const { canvas, size } = board;
+  if (!canvas?.width || !canvas.height || !size) return null;
 
   const scale = Math.min(1, maxEdge / Math.max(canvas.width, canvas.height));
   const image = document.createElement("canvas");
@@ -37,8 +39,8 @@ export async function captureBoard(
     revision: board.revision,
     width: image.width,
     height: image.height,
-    viewWidth: canvas.clientWidth,
-    viewHeight: canvas.clientHeight,
+    viewWidth: size.width,
+    viewHeight: size.height,
   };
   const context = image.getContext("2d");
   if (!context) return null;

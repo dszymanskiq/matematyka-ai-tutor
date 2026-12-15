@@ -42,7 +42,7 @@ export default function TutorSettings({
       </button>
       <dialog
         ref={dialog}
-        className={styles.settings}
+        className={styles.dialog}
         aria-labelledby="tutor-settings-title"
         onCancel={(event) => {
           if (saving) event.preventDefault();

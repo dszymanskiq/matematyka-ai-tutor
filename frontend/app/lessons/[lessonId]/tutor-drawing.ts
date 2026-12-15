@@ -36,19 +36,21 @@ export type BoardFrame = {
   viewHeight: number;
 };
 
-export type TutorDrawing = {
+export type Drawing = {
   frame: BoardFrame;
+  actions: DrawingAction[];
+};
+
+export type TutorDrawing = {
+  source: Drawing;
   actions: (
     Path | Text | (Formula & { image: HTMLImageElement }) | EraseAction
   )[];
 };
 
-export async function prepareDrawing(
-  frame: BoardFrame,
-  actions: DrawingAction[],
-): Promise<TutorDrawing> {
+export async function prepareDrawing(source: Drawing): Promise<TutorDrawing> {
   const preparedActions = await Promise.all(
-    actions.map(async (action) => {
+    source.actions.map(async (action) => {
       if (action.type !== "latex") return action;
 
       const { renderLatex } = await import("./latex-image");
@@ -57,7 +59,7 @@ export async function prepareDrawing(
       return { ...action, image };
     }),
   );
-  return { frame, actions: preparedActions };
+  return { source, actions: preparedActions };
 }
 
 function tracePath(context: CanvasRenderingContext2D, points: Position[]) {
@@ -85,7 +87,7 @@ function erase(context: CanvasRenderingContext2D, action: EraseAction) {
 export function paintTutorDrawing(
   learner: CanvasRenderingContext2D,
   tutor: CanvasRenderingContext2D,
-  { frame, actions }: TutorDrawing,
+  { source: { frame }, actions }: TutorDrawing,
 ) {
   const layers = [learner, tutor];
   for (const context of layers) {

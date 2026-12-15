@@ -29,6 +29,7 @@ type ConversationEvents = {
   phase: (phase: VoicePhase) => void;
   caption: (caption: string) => void;
   error: (error: string) => void;
+  progressChanged: () => void;
   disconnected: (error: Error) => void;
 };
 
@@ -164,6 +165,7 @@ export async function connectVoice(
           };
         }
         history.push({ role: "assistant", content: event.reply });
+        events.progressChanged();
         events.caption(event.reply);
         if (event.actions?.length && snapshot) {
           pendingDrawing = drawReply(event.turn, snapshot.frame, event.actions);
@@ -247,7 +249,7 @@ export async function connectVoice(
   ) {
     const isCurrent = () => !signal.aborted && replyTurn === turn;
     try {
-      const drawing = await prepareDrawing(frame, actions);
+      const drawing = await prepareDrawing({ frame, actions });
       if (!isCurrent() || !board.draw) return;
       board.draw(drawing);
       if (

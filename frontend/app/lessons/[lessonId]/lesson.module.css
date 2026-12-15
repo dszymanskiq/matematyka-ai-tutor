@@ -103,9 +103,17 @@
 }
 
 .sheet {
-  position: relative;
+  display: grid;
   flex: 1;
   min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  background: #edf3ee;
+}
+
+.surface {
+  position: relative;
+  background-color: #fff;
   background-image:
     linear-gradient(to right, #dce8df 1px, transparent 1px),
     linear-gradient(to bottom, #dce8df 1px, transparent 1px),
@@ -129,6 +137,26 @@
 
 .tutorCanvas {
   pointer-events: none;
+}
+
+.saveStatus {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.75rem;
+  background: #fbfcfa;
+  color: #355b46;
+  font-size: 0.8rem;
+}
+
+.saveStatus button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .sheet[data-cursor-ready][data-tool="pen"] canvas {
