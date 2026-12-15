@@ -86,11 +86,13 @@ function LessonList({
 
 export default function LessonHistory() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [recent, setRecent] = useState<LessonPage | null>(null);
   const [older, setOlder] = useState<LessonPage | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const visiblePage = older ?? recent;
+  const hasMoreLessons = (recent?.last_page ?? 1) > 1;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -156,13 +158,25 @@ export default function LessonHistory() {
       {error}
     </p>
   );
+  const deleteAllButton = recent && recent.data.length > 0 && (
+    <button
+      className={`${homeStyles.secondary} ${styles.deleteAll}`}
+      type="button"
+      disabled={busy}
+      onClick={() => deleteLessons()}
+    >
+      Delete all lessons
+    </button>
+  );
 
   return (
     <section
       className={`${homeStyles.card} ${styles.history}`}
       aria-labelledby="recent-lessons-title"
     >
-      <h2 id="recent-lessons-title">Recent lessons</h2>
+      <h2 id="recent-lessons-title" ref={heading} tabIndex={-1}>
+        Recent lessons
+      </h2>
       {recent ? (
         <LessonList
           lessons={recent.data}
@@ -173,19 +187,35 @@ export default function LessonHistory() {
         !error && <p role="status">Loading lessons…</p>
       )}
       {errorMessage}
-      <button
-        className={homeStyles.secondary}
-        type="button"
-        disabled={busy || (!recent && !error)}
-        onClick={openHistory}
-      >
-        Show More
-      </button>
+      {hasMoreLessons ? (
+        <button
+          className={homeStyles.secondary}
+          type="button"
+          disabled={busy}
+          onClick={openHistory}
+        >
+          Show More
+        </button>
+      ) : (
+        deleteAllButton
+      )}
+      {!recent && error && (
+        <button
+          className={homeStyles.secondary}
+          type="button"
+          onClick={() => showPage(1)}
+        >
+          Try again
+        </button>
+      )}
 
       <dialog
         ref={dialog}
         className={homeStyles.dialog}
         aria-labelledby="lesson-history-title"
+        onClose={() => {
+          if (!hasMoreLessons) heading.current?.focus();
+        }}
       >
         <div className={styles.dialogContent}>
           <div className={styles.actions}>
@@ -234,14 +264,7 @@ export default function LessonHistory() {
                   </button>
                 </nav>
               )}
-              <button
-                className={`${homeStyles.secondary} ${styles.deleteAll}`}
-                type="button"
-                disabled={busy || recent?.data.length === 0}
-                onClick={() => deleteLessons()}
-              >
-                Delete all lessons
-              </button>
+              {deleteAllButton}
             </>
           )}
         </div>
