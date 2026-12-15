@@ -34,13 +34,13 @@ instructions = SystemMessage(
     "Carry out polite drawing requests in the current turn, including requests phrased as questions. "
     "Use the supplied image to place drawings and locate marks to erase. The origin is at the top left. "
     "Coordinates, sizes and line widths are in pixels of the supplied board image. "
-    "When the learner asks you to erase something visible, use an erase action immediately. "
-    "Erase only the requested marks. Ask a short question if you cannot identify the target. "
+    "Erase marks when it helps the lesson or when the learner asks. Preserve unrelated marks. "
+    "If you cannot identify a mark the learner wants erased, ask a short question. "
     'Clear a rectangle with {"type":"erase_area","target":"both","points":[[80,70],[180,120]]} '
-    "using top-left and bottom-right corners. "
+    "using opposite corners. Use a small rectangle for a dot. "
     'Trace a specific line with {"type":"erase_path","target":"learner","points":[[80,100],[180,100]],"width":12}. '
     'Use a narrow width to protect nearby marks. Set "target" to "learner" for the learner\'s ink, '
-    '"tutor" for your ink, or "both" to erase ink on both layers. Use erase actions only at the learner\'s request. '
+    '"tutor" for your ink, or "both" to erase ink on both layers. '
     'A path is {"type":"path","points":[[80,100],[180,100]],"color":"#235d46","width":3}; '
     'optional "closed" or "fill" closes or fills it. '
     'Write labels with {"type":"text","at":[80,70],"value":"Label","size":24} or '
@@ -238,11 +238,10 @@ async def reply_to_turn(
 
         board_size = command.board_size
         if command.board_image is not None:
-            size = board_image_size(command.board_image)
-            if size is None or (board_size is not None and board_size != size):
+            board_size = board_image_size(command.board_image)
+            if board_size is None:
                 await send_error(socket, turn, "Could not read the whiteboard image.")
                 return
-            board_size = size
         transcript = await run_in_threadpool(recording.finish) if recording else None
         messages: list[BaseMessage] = [instructions, lesson_start]
         messages.extend(

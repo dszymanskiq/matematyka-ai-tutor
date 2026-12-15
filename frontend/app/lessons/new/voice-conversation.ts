@@ -2,7 +2,6 @@ import type { MicVAD } from "@ricky0123/vad-web";
 import {
   captureBoard,
   type BoardImage,
-  type BoardRevision,
   type LessonBoard,
 } from "./board-snapshot";
 import {
@@ -78,8 +77,7 @@ export async function connectVoice(
   const recent: Float32Array[] = [];
   let started = false;
   let sentBoard = board.reviewed;
-  let attachedBoard: BoardRevision | undefined;
-  let attachedFrame: BoardFrame | undefined;
+  let attachedSnapshot: BoardImage | undefined;
   let scheduledInput = 0;
   let boardTimer: number | undefined;
 
@@ -145,24 +143,34 @@ export async function connectVoice(
       case "audio":
         replyRate = event.sampleRate;
         break;
-      case "reply":
+      case "reply": {
+        const snapshot = attachedSnapshot;
+        attachedSnapshot = undefined;
         if (event.transcript !== null) {
           history.push({ role: "user", content: event.transcript });
-        } else if (attachedBoard) {
+        } else if (snapshot?.dataUrl) {
           history.push({ role: "user", content: "I updated the whiteboard." });
         }
-        if (attachedBoard && attachedBoard.revision > board.reviewed.revision) {
-          board.reviewed = attachedBoard;
+        if (
+          snapshot?.dataUrl &&
+          snapshot.frame.revision > board.reviewed.revision
+        ) {
+          board.reviewed = {
+            revision: snapshot.frame.revision,
+            fingerprint: snapshot.fingerprint,
+          };
         }
         history.push({ role: "assistant", content: event.reply });
         events.caption(event.reply);
-        if (event.actions?.length && attachedFrame) {
-          void drawReply(event.turn, attachedFrame, event.actions);
+        if (event.actions?.length && snapshot) {
+          void drawReply(event.turn, snapshot.frame, event.actions);
         }
         if (event.drawing_error) events.error(event.drawing_error);
         else if (!replyRate) events.error("The tutor's voice is unavailable.");
         break;
+      }
       case "error":
+        attachedSnapshot = undefined;
         if (speech === "recording") speech = "discarding";
         else if (speech === "pending") speech = "idle";
         replyRate = null;
@@ -207,8 +215,7 @@ export async function connectVoice(
 
   function startTurn(recordAudio: boolean) {
     turn += 1;
-    attachedBoard = undefined;
-    attachedFrame = undefined;
+    attachedSnapshot = undefined;
     replyRate = null;
     playback.stop();
     events.caption("");
@@ -254,7 +261,7 @@ export async function connectVoice(
   function finishTurn(image?: BoardImage) {
     if (signal.aborted || socket.readyState !== WebSocket.OPEN) return;
     speech = "idle";
-    attachedFrame = image?.frame;
+    attachedSnapshot = image;
     events.phase("thinking");
     socket.send(
       JSON.stringify({
@@ -262,10 +269,10 @@ export async function connectVoice(
         turn,
         history,
         board_image: image?.dataUrl ?? undefined,
-        board_size: attachedFrame && [
-          attachedFrame.width,
-          attachedFrame.height,
-        ],
+        board_size:
+          image && !image.dataUrl
+            ? [image.frame.width, image.frame.height]
+            : undefined,
       }),
     );
   }
@@ -299,7 +306,6 @@ export async function connectVoice(
       if (!spoken) return;
     }
     if (!spoken) startTurn(false);
-    if (image.dataUrl) attachedBoard = sentBoard;
     finishTurn(image);
   }
 

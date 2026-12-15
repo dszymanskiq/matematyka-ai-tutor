@@ -70,24 +70,16 @@ function tracePath(context: CanvasRenderingContext2D, points: Position[]) {
 
 function erase(context: CanvasRenderingContext2D, action: EraseAction) {
   if (action.type === "erase_area") {
-    const [[left, top], [right, bottom]] = action.points;
-    context.clearRect(left, top, right - left, bottom - top);
+    const [[x, y], [oppositeX, oppositeY]] = action.points;
+    context.clearRect(x, y, oppositeX - x, oppositeY - y);
     return;
   }
 
   context.globalCompositeOperation = "destination-out";
-  if (action.points.length === 1) {
-    const [x, y] = action.points[0];
-    context.beginPath();
-    context.arc(x, y, action.width / 2, 0, Math.PI * 2);
-    context.fillStyle = "#000";
-    context.fill();
-  } else {
-    tracePath(context, action.points);
-    context.strokeStyle = "#000";
-    context.lineWidth = action.width;
-    context.stroke();
-  }
+  tracePath(context, action.points);
+  context.strokeStyle = "#000";
+  context.lineWidth = action.width;
+  context.stroke();
   context.globalCompositeOperation = "source-over";
 }
 

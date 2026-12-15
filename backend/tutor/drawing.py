@@ -44,7 +44,7 @@ class ErasePath(BaseModel):
 
     type: Literal["erase_path"]
     target: Literal["learner", "tutor", "both"]
-    points: Annotated[list[Point], Field(min_length=1, max_length=256)]
+    points: Annotated[list[Point], Field(min_length=2, max_length=256)]
     width: Annotated[float, Field(ge=1, le=160, allow_inf_nan=False)]
 
 
@@ -63,10 +63,6 @@ class TutorReply(BaseModel):
             points = (action.at,) if isinstance(action, Label) else action.points
             if any(x > width or y > height for x, y in points):
                 return []
-            if isinstance(action, EraseArea):
-                (left, top), (right, bottom) = action.points
-                if left >= right or top >= bottom:
-                    return []
         return self.actions
 
 
