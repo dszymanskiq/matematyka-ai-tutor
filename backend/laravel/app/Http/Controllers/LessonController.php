@@ -6,6 +6,7 @@ use App\Models\Lesson;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Gate;
 
 class LessonController extends Controller
 {
@@ -64,7 +65,9 @@ class LessonController extends Controller
 
     public function destroy(Lesson $lesson): Response
     {
-        $lesson->delete();
+        if (Gate::allows('manage', $lesson)) {
+            $lesson->delete();
+        }
 
         return response()->noContent();
     }

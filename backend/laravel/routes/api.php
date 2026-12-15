@@ -22,8 +22,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/lessons', [LessonController::class, 'destroyAll']);
 
     Route::prefix('lessons/{lesson}')->whereNumber('lesson')->group(function () {
-        Route::get('/', [LessonController::class, 'show']);
-        Route::patch('/', [LessonController::class, 'update']);
+        $notFound = fn () => response()->json(['message' => 'Not Found'], 404);
+        Route::get('/', [LessonController::class, 'show'])
+            ->can('manage', 'lesson')->missing($notFound);
+        Route::patch('/', [LessonController::class, 'update'])
+            ->can('manage', 'lesson')->missing($notFound);
         Route::delete('/', [LessonController::class, 'destroy'])
             ->missing(fn () => response()->noContent());
     });

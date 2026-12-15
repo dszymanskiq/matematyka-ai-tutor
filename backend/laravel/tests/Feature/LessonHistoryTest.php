@@ -61,16 +61,25 @@ class LessonHistoryTest extends TestCase
         ]);
     }
 
-    public function test_a_learner_cannot_read_or_save_another_accounts_lesson(): void
+    public function test_a_learner_cannot_manage_another_accounts_lesson(): void
     {
+        config(['app.debug' => false]);
         $lesson = User::factory()->create()->lessons()->create();
         $url = "/api/lessons/{$lesson->id}";
+        $missingUrl = '/api/lessons/'.($lesson->id + 1);
+        $notFound = ['message' => 'Not Found'];
 
-        $this->actingAs(User::factory()->create(), 'web')->getJson($url)->assertNotFound();
-        $this->patchJson($url, [
+        $this->actingAs(User::factory()->create(), 'web')->getJson($url)
+            ->assertNotFound()->assertExactJson($notFound);
+        $this->getJson($missingUrl)->assertNotFound()->assertExactJson($notFound);
+        $progress = [
             'version' => 0,
             'progress' => ['edits' => [], 'history' => []],
-        ])->assertNotFound();
+        ];
+        $this->patchJson($url, $progress)->assertNotFound()->assertExactJson($notFound);
+        $this->patchJson($missingUrl, $progress)->assertNotFound()->assertExactJson($notFound);
+        $this->deleteJson($url)->assertNoContent();
+        $this->assertModelExists($lesson);
         $this->assertNull($lesson->fresh()->progress);
     }
 
@@ -111,8 +120,7 @@ class LessonHistoryTest extends TestCase
         $user->lessons()->create();
         $otherLesson = User::factory()->create()->lessons()->create();
 
-        $this->actingAs($user, 'web')->deleteJson("/api/lessons/{$otherLesson->id}")->assertNoContent();
-        $this->deleteJson("/api/lessons/{$first->id}")->assertNoContent();
+        $this->actingAs($user, 'web')->deleteJson("/api/lessons/{$first->id}")->assertNoContent();
         $this->deleteJson("/api/lessons/{$first->id}")->assertNoContent();
         $this->assertModelMissing($first);
         $this->assertSame(1, $user->lessons()->count());

@@ -10,7 +10,7 @@ class Lesson extends Model
     {
         abort_if(filter_var($value, FILTER_VALIDATE_INT) === false, 404);
 
-        return request()->user()?->lessons()->where($field ?? $this->getRouteKeyName(), $value)->first();
+        return parent::resolveRouteBinding($value, $field);
     }
 
     protected function casts(): array
