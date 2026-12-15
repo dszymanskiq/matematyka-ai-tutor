@@ -28,6 +28,7 @@ export type BoardImage = {
   dataUrl: string | null;
   fingerprint: string;
   frame: BoardFrame;
+  visibleRows: [number, number];
 };
 
 function snapshotRegion(
@@ -123,13 +124,27 @@ export async function captureBoard(
     );
     fingerprint = `${frame.viewTop}:${frame.width}:${digest.join(",")}`;
   }
+  const snapshot = (dataUrl: string | null): BoardImage => {
+    const scaleY = frame.height / region.height;
+    const top = Math.floor((viewport.top - region.top) * scaleY);
+    const bottom = Math.ceil(
+      (viewport.top + viewport.height - region.top) * scaleY,
+    );
+    return {
+      dataUrl,
+      fingerprint,
+      frame,
+      visibleRows: [Math.max(0, top), Math.min(frame.height, bottom)],
+    };
+  };
+
   if (
     fingerprint === previousFingerprint ||
     (previousFingerprint === undefined &&
       !fingerprint &&
       pixelsOf(tutorContext).every((pixel) => pixel === 0))
   ) {
-    return { fingerprint, dataUrl: null, frame };
+    return snapshot(null);
   }
 
   learnerContext.resetTransform();
@@ -158,9 +173,7 @@ export async function captureBoard(
     const reader = new FileReader();
     reader.onload = () =>
       resolve(
-        typeof reader.result === "string"
-          ? { dataUrl: reader.result, fingerprint, frame }
-          : null,
+        typeof reader.result === "string" ? snapshot(reader.result) : null,
       );
     reader.onerror = () => resolve(null);
     reader.readAsDataURL(blob);

@@ -32,6 +32,9 @@ Spell out numbers and symbols. Read the board image when available and mention o
 Return one JSON object with "say" (the spoken reply) first and "actions" (whiteboard edits) second.
 Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
+Place new work in the visible area near the related work. Align steps and labels, leave readable gaps, and keep existing ink clear.
+Give each topic a coherent area. Leave room for the next steps and skip isolated gaps that would scatter the work.
+Keep simple sketches compact, usually around a quarter of the visible height. Enlarge a drawing when detail or legibility calls for it.
 
 Board actions:
 {"type":"path","points":[[80,100],[180,100]]}
@@ -59,6 +62,7 @@ class VoiceCommand(BaseModel):
         default=None, max_length=len(board_image_prefix) + 4 * (max_board_image_bytes // 3),
     )
     board_size: BoardSize | None = None
+    visible_rows: tuple[int, int] | None = None
 
 
 def board_image_size(image: str) -> BoardSize | None:
@@ -250,6 +254,10 @@ async def reply_to_turn(
         if board_size is not None:
             width, height = board_size
             text += f"\n\nBoard size: {width} × {height} pixels."
+            if command.visible_rows:
+                top, bottom = command.visible_rows
+                if 0 <= top < bottom <= height:
+                    text += f" The learner can see rows {top} to {bottom} (height {bottom - top} pixels)."
             if command.board_image is None:
                 text += " The board is blank."
         if command.board_image is not None:
