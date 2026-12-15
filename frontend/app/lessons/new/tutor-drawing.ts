@@ -24,6 +24,10 @@ type EraseAction =
 
 export type DrawingAction = Path | Text | Formula | EraseAction;
 
+export function isEraseAction(action: DrawingAction): action is EraseAction {
+  return action.type === "erase_area" || action.type === "erase_path";
+}
+
 export type BoardFrame = {
   revision: number;
   width: number;
@@ -97,7 +101,7 @@ export function paintTutorDrawing(
   tutor.textBaseline = "top";
 
   for (const action of actions) {
-    if (action.type === "erase_area" || action.type === "erase_path") {
+    if (isEraseAction(action)) {
       if (action.target === "learner" || action.target === "both")
         erase(learner, action);
       if (action.target === "tutor" || action.target === "both")

@@ -5,6 +5,7 @@ import {
   type LessonBoard,
 } from "./board-snapshot";
 import {
+  isEraseAction,
   prepareDrawing,
   type BoardFrame,
   type DrawingAction,
@@ -251,11 +252,10 @@ export async function connectVoice(
       board.draw(drawing);
       if (
         actions.some(
-          (action) =>
-            (action.type === "erase_area" || action.type === "erase_path") &&
-            action.target !== "tutor",
+          (action) => isEraseAction(action) && action.target !== "tutor",
         )
       ) {
+        // Tutor erases change the learner's ink without adding a learner stroke.
         sentBoard = { ...sentBoard, fingerprint: null };
         board.reviewed = { ...board.reviewed, fingerprint: null };
       }
@@ -284,7 +284,7 @@ export async function connectVoice(
     );
   }
 
-  async function finishBoardTurn(input: number, revision: number) {
+  async function finishBoardTurn(input: number) {
     if (signal.aborted || input !== scheduledInput || !board.canvas) return;
     const spoken = speech === "pending";
     const image = await captureBoard(
@@ -299,7 +299,7 @@ export async function connectVoice(
       return;
 
     sentBoard = {
-      revision,
+      revision: image?.frame.revision ?? board.revision,
       fingerprint: image?.fingerprint ?? sentBoard.fingerprint,
     };
     if (!image) {
@@ -331,15 +331,14 @@ export async function connectVoice(
     // A spoken turn can include a board image from an interrupted reply.
     const spoken = speech === "pending";
     const previous = spoken ? board.reviewed : sentBoard;
-    const revision = board.revision;
-    const changed = revision > previous.revision;
+    const changed = board.revision > previous.revision;
     if (!spoken && (tutorResponding || !changed)) return;
     const readyAt = Math.max(
       changed ? board.lastStrokeAt + boardIdleMs : 0,
       speechConfirmationDeadline,
     );
     boardTimer = window.setTimeout(
-      () => void finishBoardTurn(input, revision),
+      () => void finishBoardTurn(input),
       Math.max(0, readyAt - performance.now()),
     );
   }
