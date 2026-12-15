@@ -46,7 +46,9 @@ class LessonHistoryTest extends TestCase
         $save = ['version' => 0, 'progress' => $progress];
 
         $this->actingAs($user, 'web')->getJson($url)
-            ->assertOk()->assertExactJson(['id' => $lesson->id, 'progress' => null, 'version' => 0]);
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertExactJson(['id' => $lesson->id, 'progress' => null, 'version' => 0]);
         $this->patchJson($url, $save)->assertOk()->assertExactJson(['version' => 1]);
         $this->patchJson($url, $save)->assertOk()->assertExactJson(['version' => 1]);
         $this->patchJson($url, [
@@ -59,6 +61,22 @@ class LessonHistoryTest extends TestCase
             'progress' => $progress,
             'version' => 1,
         ]);
+    }
+
+    public function test_invalid_lesson_progress_is_rejected_before_it_is_saved(): void
+    {
+        $user = User::factory()->create();
+        $lesson = $user->lessons()->create();
+
+        $this->actingAs($user, 'web')->patchJson("/api/lessons/{$lesson->id}", [
+            'version' => 0,
+            'progress' => [
+                'edits' => [],
+                'history' => [['role' => 'system', 'content' => 'Invalid lesson message.']],
+            ],
+        ])->assertUnprocessable()->assertJsonValidationErrors('progress.history.0.role');
+
+        $this->assertNull($lesson->fresh()->progress);
     }
 
     public function test_a_learner_cannot_manage_another_accounts_lesson(): void

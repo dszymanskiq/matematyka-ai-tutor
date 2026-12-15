@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdateLessonRequest;
+use App\Http\Resources\LessonResource;
 use App\Models\Lesson;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,27 +30,14 @@ class LessonController extends Controller
         return response()->json(['id' => $lesson->id], 201);
     }
 
-    public function show(Lesson $lesson): JsonResponse
+    public function show(Lesson $lesson): LessonResource
     {
-        return response()->json($lesson->only(['id', 'progress', 'version']))
-            ->header('Cache-Control', 'no-store, private');
+        return new LessonResource($lesson);
     }
 
-    public function update(Request $request, Lesson $lesson): JsonResponse
+    public function update(UpdateLessonRequest $request, Lesson $lesson): JsonResponse
     {
-        $data = $request->validate([
-            'version' => ['required', 'integer', 'between:0,2147483646'],
-            'progress' => ['required', 'array:board_size,edits,history'],
-            'progress.board_size' => ['sometimes', 'required', 'array:width,height'],
-            'progress.board_size.width' => ['required_with:progress.board_size', 'integer', 'min:1'],
-            'progress.board_size.height' => ['required_with:progress.board_size', 'integer', 'min:1'],
-            'progress.edits' => ['present', 'array', 'list'],
-            'progress.edits.*' => ['required', 'array'],
-            'progress.history' => ['present', 'array', 'list'],
-            'progress.history.*' => ['required', 'array:role,content'],
-            'progress.history.*.role' => ['required', 'in:user,assistant'],
-            'progress.history.*.content' => ['required', 'string'],
-        ]);
+        $data = $request->validated();
         $version = (int) $data['version'];
         $progress = $data['progress'];
 
