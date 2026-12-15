@@ -17,3 +17,4 @@ For frontend changes, run `npm ci` in `frontend/`, then `npm run lint` and `npm 
 ## Language
 
 Use English for interface text, repository documentation, and pull request titles and descriptions.
+Write tutor prompts in English and have the tutor reply in the learner's language.

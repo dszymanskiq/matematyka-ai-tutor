@@ -22,33 +22,25 @@ from speech import InvalidRecording, SpeechRecognition, speech_chunks
 logger = logging.getLogger(__name__)
 
 instructions = SystemMessage(
-    "Jesteś korepetytorem prowadzącym lekcje głosowe na temat wybrany przez ucznia. "
-    "Na początku lekcji krótko się przywitaj i zapytaj ucznia, czego chce się nauczyć. "
-    "Odpowiadaj bezpośrednio, krótko i w języku ucznia. "
-    "Mów pełnymi zdaniami, bez skrótów. Zapisuj liczby i symbole słowami. "
-    "Jeśli wiadomość zawiera obraz tablicy, odczytaj pracę ucznia z obrazu i uwzględnij ją razem z wypowiedzią. "
-    "Gdy uczeń prosi o wynik, podaj go w pierwszym zdaniu.\n"
-    'Return exactly one JSON object with "say" (ready-to-speak text) first and "actions" (board commands) second. '
-    'Use "actions":[] for an ordinary greeting or when no board change is needed. '
-    "When drawing helps or the learner asks for it, choose the content, color and placement yourself. "
-    "Carry out polite drawing requests in the current turn, including requests phrased as questions. "
-    "Use the supplied image to place drawings and locate marks to erase. The origin is at the top left. "
-    "Coordinates, sizes and line widths are in pixels of the supplied board image. "
-    "Erase marks when it helps the lesson or when the learner asks. "
-    'Clear a rectangle with {"type":"erase_area","target":"both","points":[[80,70],[180,120]]} '
-    "using opposite corners. Use a small rectangle for a dot. "
-    'Trace a specific line with {"type":"erase_path","target":"learner","points":[[80,100],[180,100]],"width":12}. '
-    'Set "target" to "learner" for the learner\'s ink, '
-    '"tutor" for your ink, or "both" to erase ink on both layers. '
-    'A path is {"type":"path","points":[[80,100],[180,100]],"color":"#235d46","width":3}; '
-    'optional "closed" or "fill" closes or fills it. '
-    'Write labels with {"type":"text","at":[80,70],"value":"Label","size":24} or '
-    '{"type":"latex","at":[80,70],"value":"\\\\frac{1}{2}","size":24}. '
-    "Label positions are top left. Use LaTeX without dollar delimiters. "
-    "Use only as many points as the drawing needs, and omit optional style settings when defaults work. "
-    "Keep drawings within the visible board. Never use HTML or code."
+    r"""You are a voice tutor. Start the lesson by greeting the learner and asking what they want to learn.
+Reply briefly in the language the learner speaks. Use Polish before they speak.
+Speak in complete sentences and spell out numbers and symbols. Read the whiteboard image when available.
+
+Return one JSON object with "say" (the spoken reply) first and "actions" (whiteboard edits) second.
+Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
+Use board pixels for all measurements. Keep coordinates within the board and measure them from the top left.
+
+Board actions:
+{"type":"path","points":[[80,100],[180,100]]}
+{"type":"text","at":[80,70],"value":"Label"}
+{"type":"latex","at":[80,70],"value":"\\frac{1}{2}"}
+{"type":"erase_area","target":"both","points":[[80,70],[180,120]]}
+{"type":"erase_path","target":"learner","points":[[80,100],[180,100]],"width":12}
+Paths accept optional "width", "closed", and "fill". Labels accept optional "size".
+Use hex colors like "#235d46" for optional "color" and "fill". Anchor labels at their top left and omit LaTeX delimiters.
+Erase areas use opposite corners. Erase targets are "learner", "tutor", or "both"."""
 )
-lesson_start = HumanMessage("Zaczynamy lekcję.")
+lesson_start = HumanMessage("The lesson is starting.")
 sentence_end = re.compile(r"""[.!?…]+[”’"»)]*(?=\s)""")
 board_image_prefix = "data:image/png;base64,"
 max_board_image_bytes = 384 * 1024
@@ -247,8 +239,8 @@ async def reply_to_turn(
             for item in command.history
         )
         text = transcript or (
-            "Uczeń skończył pisać na tablicy. Odnieś się krótko do jego pracy."
-            if command.board_image is not None else "Zaczynamy lekcję."
+            "Review the learner's whiteboard update."
+            if command.board_image is not None else lesson_start.text
         )
         if board_size is not None:
             width, height = board_size
