@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\TutorSettingsController;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -11,17 +12,8 @@ Route::get('/me', function (Request $request): JsonResponse {
         ->header('Cache-Control', 'no-store, private');
 })->middleware(['auth:sanctum', 'throttle:24,1']);
 
-Route::patch('/tutor-settings', function (Request $request): JsonResponse {
-    $settings = $request->validate([
-        'tutor_instructions' => ['present', 'nullable', 'string', 'not_regex:/\x00/'],
-    ]);
-
-    $user = $request->user();
-    $user->tutor_instructions = $settings['tutor_instructions'];
-    $user->save();
-
-    return response()->json($settings)->header('Cache-Control', 'no-store, private');
-})->middleware('auth:sanctum');
+Route::patch('/tutor-settings', [TutorSettingsController::class, 'update'])
+    ->middleware('auth:sanctum');
 
 Route::get('/health', function (): JsonResponse {
     try {
