@@ -15,6 +15,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
         $middleware->redirectGuestsTo('/');
+        $savingLesson = fn (Request $request) => $request->is('api/lessons/*') && $request->isMethod('PATCH');
+        $middleware->trimStrings(except: [$savingLesson]);
+        $middleware->convertEmptyStringsToNull(except: [$savingLesson]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

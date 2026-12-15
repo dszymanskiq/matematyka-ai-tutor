@@ -1,5 +1,6 @@
 export type Tool = "pen" | "eraser";
 export type Point = { x: number; y: number };
+export type Stroke = { tool: Tool; points: Point[] };
 
 export function paintStroke(
   context: CanvasRenderingContext2D,

@@ -131,6 +131,26 @@
   pointer-events: none;
 }
 
+.saveStatus {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.75rem;
+  background: #fbfcfa;
+  color: #355b46;
+  font-size: 0.8rem;
+}
+
+.saveStatus button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .sheet[data-cursor-ready][data-tool="pen"] canvas {
   cursor:
     url("/whiteboard/pencil-cursor.svg") 6 24,

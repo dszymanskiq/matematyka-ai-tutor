@@ -20,6 +20,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/lessons', [LessonController::class, 'index']);
     Route::post('/lessons', [LessonController::class, 'store']);
     Route::delete('/lessons', [LessonController::class, 'destroyAll']);
+    Route::get('/lessons/{lesson}', [LessonController::class, 'show'])->whereNumber('lesson');
+    Route::patch('/lessons/{lesson}', [LessonController::class, 'update'])->whereNumber('lesson');
     Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])->whereNumber('lesson');
 });
 

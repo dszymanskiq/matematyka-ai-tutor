@@ -16,8 +16,9 @@ async function csrfToken() {
 export async function sendWithCsrf(
   path: string,
   method: "POST" | "PATCH" | "DELETE",
-  body?: Record<string, string>,
+  body?: object,
 ) {
+  const payload = JSON.stringify(body);
   const csrf = await csrfToken();
 
   return fetch(path, {
@@ -27,6 +28,6 @@ export async function sendWithCsrf(
       "Content-Type": "application/json",
       "X-XSRF-TOKEN": csrf,
     },
-    body: JSON.stringify(body),
+    body: payload,
   });
 }

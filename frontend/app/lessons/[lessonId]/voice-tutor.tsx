@@ -33,11 +33,14 @@ const labels: Record<Phase, string> = {
 export default function VoiceTutor({
   children,
   board,
+  history,
+  onProgressChange,
 }: {
   children: ReactNode;
   board: RefObject<LessonBoard>;
+  history: RefObject<LessonMessage[]>;
+  onProgressChange: () => void;
 }) {
-  const history = useRef<LessonMessage[]>([]);
   const session = useRef<{
     controller: AbortController;
     context: AudioContext;
@@ -87,10 +90,11 @@ export default function VoiceTutor({
         phase: setPhase,
         caption: setCaption,
         error: setError,
+        progressChanged: onProgressChange,
         disconnected: connectionFailed,
       },
     ).catch(connectionFailed);
-  }, [board]);
+  }, [board, history, onProgressChange]);
 
   useEffect(() => {
     let mounted = true;

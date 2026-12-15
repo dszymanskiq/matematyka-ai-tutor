@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { sendWithCsrf } from "./csrf-token";
 import homeStyles from "./home.module.css";
+import { prepareLessonAudio } from "./lesson-audio";
 import styles from "./lesson-history.module.css";
 
 type Lesson = {
@@ -54,7 +56,13 @@ function LessonList({
         return (
           <li key={lesson.id}>
             <div className={styles.lessonDetails}>
-              <span>Lesson {lesson.id}</span>
+              <Link
+                href={`/lessons/${lesson.id}`}
+                prefetch={false}
+                onNavigate={prepareLessonAudio}
+              >
+                Lesson {lesson.id}
+              </Link>
               <time className={homeStyles.hint} dateTime={lesson.created_at}>
                 {date}
               </time>

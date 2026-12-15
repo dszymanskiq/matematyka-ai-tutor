@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -9,13 +10,16 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import type { LessonBoard } from "./board-snapshot";
-import { paintStroke, type Point, type Tool } from "./drawing";
+import { paintStroke, type Point, type Stroke, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
-import { paintTutorDrawing, type TutorDrawing } from "./tutor-drawing";
+import { useLessonProgress, type SavedLesson } from "./lesson-progress";
+import {
+  paintTutorDrawing,
+  prepareDrawing,
+  type TutorDrawing,
+} from "./tutor-drawing";
 import VoiceTutor from "./voice-tutor";
-
-type Stroke = { tool: Tool; points: Point[] };
 
 function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
   const x = event.clientX - bounds.left;
@@ -25,7 +29,8 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
   return { x, y };
 }
 
-export default function Whiteboard() {
+export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
+  const router = useRouter();
   const board = useRef<LessonBoard>({
     canvas: null,
     tutorCanvas: null,
@@ -35,6 +40,7 @@ export default function Whiteboard() {
     lastStrokeAt: 0,
   });
   const edits = useRef<(Stroke | TutorDrawing)[]>([]);
+  const history = useRef(lesson.progress?.history.slice() ?? []);
   const active = useRef<{
     pointerId: number;
     tool: Tool;
@@ -42,6 +48,18 @@ export default function Whiteboard() {
   } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
   const [cursorReady, setCursorReady] = useState(false);
+  const savedEdits = lesson.progress?.edits;
+  const [restoration, setRestoration] = useState<
+    "loading" | "ready" | "failed"
+  >(savedEdits?.length ? "loading" : "ready");
+  const readProgress = useCallback(
+    () => ({
+      edits: edits.current.map((edit) => ("tool" in edit ? edit : edit.source)),
+      history: history.current,
+    }),
+    [],
+  );
+  const { changed, flush, status } = useLessonProgress(lesson, readProgress);
 
   const setCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
     board.current.canvas = canvas;
@@ -68,6 +86,7 @@ export default function Whiteboard() {
     currentBoard.draw = (drawing) => {
       paintEdit(drawing);
       edits.current.push(drawing);
+      changed();
     };
 
     const resize = () => {
@@ -86,18 +105,47 @@ export default function Whiteboard() {
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     resize();
+    let mounted = true;
+    if (savedEdits?.length) {
+      const restore = async () => {
+        const saved = await Promise.all(
+          savedEdits.map((edit) =>
+            "tool" in edit ? edit : prepareDrawing(edit),
+          ),
+        );
+        if (!mounted) return;
+        edits.current = saved;
+        resize();
+        setRestoration("ready");
+      };
+
+      void restore().catch(() => {
+        if (!mounted) return;
+        edits.current = [];
+        resize();
+        setRestoration("failed");
+      });
+    }
+
     return () => {
+      mounted = false;
       currentBoard.draw = undefined;
       observer.disconnect();
     };
-  }, []);
+  }, [changed, savedEdits]);
+
+  async function leaveLesson() {
+    if ((await flush()) || window.confirm("Leave with unsaved changes?")) {
+      router.push("/");
+    }
+  }
 
   function selectTool(nextTool: Tool) {
     if (!active.current) setTool(nextTool);
   }
 
   function startStroke(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 || active.current) return;
+    if (restoration !== "ready" || event.button !== 0 || active.current) return;
 
     const canvas = event.currentTarget;
     const context = canvas.getContext("2d");
@@ -176,6 +224,7 @@ export default function Whiteboard() {
     currentBoard.revision += 1;
     currentBoard.lastStrokeAt = performance.now();
     currentBoard.onChange?.();
+    changed();
   }
 
   return (
@@ -186,31 +235,45 @@ export default function Whiteboard() {
           href="/"
           aria-label="Back to home"
           title="Back to home"
+          onNavigate={(event) => {
+            event.preventDefault();
+            void leaveLesson();
+          }}
         >
           <LessonIcon name="back" />
         </Link>
-        <VoiceTutor board={board}>
-          <div className={styles.tools} role="group" aria-label="Drawing tools">
-            <button
-              type="button"
-              aria-label="Pen"
-              aria-pressed={tool === "pen"}
-              title="Pen"
-              onClick={() => selectTool("pen")}
+        {restoration === "ready" && (
+          <VoiceTutor
+            board={board}
+            history={history}
+            onProgressChange={changed}
+          >
+            <div
+              className={styles.tools}
+              role="group"
+              aria-label="Drawing tools"
             >
-              <LessonIcon name="pen" />
-            </button>
-            <button
-              type="button"
-              aria-label="Eraser"
-              aria-pressed={tool === "eraser"}
-              title="Eraser"
-              onClick={() => selectTool("eraser")}
-            >
-              <LessonIcon name="eraser" />
-            </button>
-          </div>
-        </VoiceTutor>
+              <button
+                type="button"
+                aria-label="Pen"
+                aria-pressed={tool === "pen"}
+                title="Pen"
+                onClick={() => selectTool("pen")}
+              >
+                <LessonIcon name="pen" />
+              </button>
+              <button
+                type="button"
+                aria-label="Eraser"
+                aria-pressed={tool === "eraser"}
+                title="Eraser"
+                onClick={() => selectTool("eraser")}
+              >
+                <LessonIcon name="eraser" />
+              </button>
+            </div>
+          </VoiceTutor>
+        )}
       </header>
       <div
         className={styles.sheet}
@@ -234,6 +297,27 @@ export default function Whiteboard() {
           aria-hidden="true"
         />
       </div>
+      <footer className={styles.saveStatus} role="status">
+        {restoration === "loading" && "Restoring the whiteboard…"}
+        {restoration === "failed" &&
+          "Could not restore the whiteboard. Reload to try again."}
+        {restoration === "ready" && (
+          <>
+            {status === "saving" && "Saving lesson…"}
+            {status === "saved" && "Lesson saved"}
+            {status === "conflict" &&
+              "This lesson was updated elsewhere. Reopen it to get the latest saved progress."}
+            {status === "failed" && (
+              <>
+                Could not save lesson progress.
+                <button type="button" onClick={() => void flush()}>
+                  Retry save
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </footer>
     </section>
   );
 }

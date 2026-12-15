@@ -112,7 +112,8 @@ export default function AuthPanel() {
       const response = await sendWithCsrf("/api/lessons", "POST");
       if (!response.ok) throw new Error("Could not create the lesson");
 
-      router.push("/lessons/new");
+      const { id }: { id: number } = await response.json();
+      router.push(`/lessons/${id}`);
     } catch {
       setError("Could not start the lesson. Please try again.");
       setPending(null);

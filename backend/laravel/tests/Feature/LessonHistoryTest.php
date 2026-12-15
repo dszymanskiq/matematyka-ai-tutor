@@ -14,6 +14,8 @@ class LessonHistoryTest extends TestCase
     {
         $this->getJson('/api/lessons')->assertUnauthorized();
         $this->postJson('/api/lessons')->assertUnauthorized();
+        $this->getJson('/api/lessons/1')->assertUnauthorized();
+        $this->patchJson('/api/lessons/1')->assertUnauthorized();
         $this->deleteJson('/api/lessons/1')->assertUnauthorized();
         $this->deleteJson('/api/lessons')->assertUnauthorized();
     }
@@ -25,10 +27,50 @@ class LessonHistoryTest extends TestCase
 
         $this->actingAs($user, 'web')->postJson('/api/lessons', [
             'user_id' => $otherUser->id,
-        ])->assertNoContent();
+        ])->assertCreated()->assertJsonPath('id', $user->lessons()->sole()->id);
 
         $this->assertSame(1, $user->lessons()->count());
         $this->assertSame(0, $otherUser->lessons()->count());
+    }
+
+    public function test_a_learner_can_reload_progress_and_retry_a_save_without_overwriting_newer_changes(): void
+    {
+        $user = User::factory()->create();
+        $lesson = $user->lessons()->create();
+        $url = "/api/lessons/{$lesson->id}";
+        $progress = [
+            'edits' => [['tool' => 'pen', 'points' => [['x' => 12, 'y' => 18]]]],
+            'history' => [['role' => 'assistant', 'content' => "  Let's start.\n"]],
+        ];
+        $save = ['version' => 0, 'progress' => $progress];
+
+        $this->actingAs($user, 'web')->getJson($url)
+            ->assertOk()->assertExactJson(['id' => $lesson->id, 'progress' => null, 'version' => 0]);
+        $this->patchJson($url, $save)->assertOk()->assertExactJson(['version' => 1]);
+        $this->patchJson($url, $save)->assertOk()->assertExactJson(['version' => 1]);
+        $this->patchJson($url, [
+            'version' => 0,
+            'progress' => ['edits' => [], 'history' => []],
+        ])->assertConflict();
+
+        $this->getJson($url)->assertOk()->assertExactJson([
+            'id' => $lesson->id,
+            'progress' => $progress,
+            'version' => 1,
+        ]);
+    }
+
+    public function test_a_learner_cannot_read_or_save_another_accounts_lesson(): void
+    {
+        $lesson = User::factory()->create()->lessons()->create();
+        $url = "/api/lessons/{$lesson->id}";
+
+        $this->actingAs(User::factory()->create(), 'web')->getJson($url)->assertNotFound();
+        $this->patchJson($url, [
+            'version' => 0,
+            'progress' => ['edits' => [], 'history' => []],
+        ])->assertNotFound();
+        $this->assertNull($lesson->fresh()->progress);
     }
 
     public function test_a_learner_sees_only_their_own_lessons_in_pages_of_five(): void

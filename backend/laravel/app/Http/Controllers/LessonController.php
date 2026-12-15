@@ -19,11 +19,48 @@ class LessonController extends Controller
         ])->header('Cache-Control', 'no-store, private');
     }
 
-    public function store(Request $request): Response
+    public function store(Request $request): JsonResponse
     {
-        $request->user()->lessons()->create();
+        $lesson = $request->user()->lessons()->create();
 
-        return response()->noContent();
+        return response()->json(['id' => $lesson->id], 201);
+    }
+
+    public function show(Request $request, string $lesson): JsonResponse
+    {
+        abort_if(filter_var($lesson, FILTER_VALIDATE_INT) === false, 404);
+        $record = $request->user()->lessons()->findOrFail($lesson);
+
+        return response()->json($record->only(['id', 'progress', 'version']))
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function update(Request $request, string $lesson): JsonResponse
+    {
+        abort_if(filter_var($lesson, FILTER_VALIDATE_INT) === false, 404);
+        $data = $request->validate([
+            'version' => ['required', 'integer', 'between:0,2147483646'],
+            'progress' => ['required', 'array:edits,history'],
+            'progress.edits' => ['present', 'array', 'list'],
+            'progress.edits.*' => ['required', 'array'],
+            'progress.history' => ['present', 'array', 'list'],
+            'progress.history.*' => ['required', 'array:role,content'],
+            'progress.history.*.role' => ['required', 'in:user,assistant'],
+            'progress.history.*.content' => ['required', 'string'],
+        ]);
+        $version = (int) $data['version'];
+        $progress = $data['progress'];
+        $lessonQuery = $request->user()->lessons()->whereKey($lesson);
+
+        $updated = (clone $lessonQuery)->where('version', $version)->increment('version', 1, [
+            'progress' => json_encode($progress, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION),
+        ]);
+        if (! $updated) {
+            $record = $lessonQuery->firstOrFail();
+            abort_unless($record->version === $version + 1 && $record->progress === $progress, 409);
+        }
+
+        return response()->json(['version' => $version + 1]);
     }
 
     public function destroy(Request $request, string $lesson): Response
