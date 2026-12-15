@@ -64,11 +64,23 @@ thinking toggle. A blank value keeps reasoning off for Ollama and OpenRouter
 and uses the provider default for other OpenAI-compatible endpoints. Use `none`
 to request that reasoning be disabled explicitly.
 
-The lesson tab keeps conversation history in memory, and reloading the lesson
-clears it. For each reply, the configured model receives the history and any new
-speech transcript.
+Lessons save the full transcript. If a matching tokenizer is available, the tutor
+counts the transcript’s text tokens and compacts its oldest half at a turn
+boundary when it reaches `TUTOR_HISTORY_TOKEN_LIMIT` (4,096 by default). A
+background request summarizes that part while the lesson continues. Recent
+messages are sent verbatim, and the same summary is reused until the next
+compaction. Text tokens exclude board images and provider-specific formatting.
+
+Docker includes the tokenizer for DeepSeek V4.1 Flash 1214. For another model,
+mount its `tokenizer.json` into the tutor container and set
+`TUTOR_TOKENIZER_PATH` to its path. Without a matching tokenizer, the tutor sends
+the full transcript.
 
 ### Whiteboard vision
+
+The board grows as you write near the bottom. The tutor sees a full-width crop
+of up to four viewport heights, including the visible area and the work around
+it. Tutor edits use the capture position even if you scroll during the reply.
 
 Choose a model that supports image input. The tutor uses snapshots to read the
 whiteboard. While speaking, it can draw, write text and LaTeX, and erase lines

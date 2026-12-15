@@ -102,12 +102,17 @@
   background: #194733;
 }
 
-.sheet {
-  display: grid;
+.boardArea {
+  position: relative;
   flex: 1;
   min-height: 0;
-  place-items: center;
-  overflow: hidden;
+}
+
+.sheet {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   background: #edf3ee;
 }
 
@@ -124,6 +129,35 @@
     120px 120px,
     24px 24px,
     24px 24px;
+}
+
+.viewport {
+  position: sticky;
+  top: 0;
+}
+
+.scrollControls {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1rem;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.scrollControls button {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid #d6e0d7;
+  border-radius: 0.6rem;
+  background: #fbfcfa;
+  color: #214f39;
+  cursor: pointer;
+}
+
+.scrollControls button:hover {
+  background: #e6efe7;
 }
 
 .sheet canvas {

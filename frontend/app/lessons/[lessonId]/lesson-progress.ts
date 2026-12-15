@@ -5,12 +5,11 @@ import { sendWithCsrf } from "../../csrf-token";
 import type { BoardSize } from "./board-snapshot";
 import type { Stroke } from "./drawing";
 import type { Drawing } from "./tutor-drawing";
-import type { LessonMessage } from "./voice-conversation";
+import type { LessonTranscript } from "./voice-conversation";
 
-export type LessonProgress = {
+export type LessonProgress = LessonTranscript & {
   board_size?: BoardSize;
   edits: (Stroke | Drawing)[];
-  history: LessonMessage[];
 };
 
 export type SavedLesson = {

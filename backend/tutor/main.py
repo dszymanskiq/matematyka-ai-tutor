@@ -14,6 +14,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import StringConstraints, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from history import HistoryCompactor
 from speech import ParakeetRecognizer, load_voice
 from voice_socket import voice_conversation
 
@@ -104,6 +105,23 @@ def chat_model() -> BaseChatModel:
 tutor = chat_model()
 
 
+def history_compactor() -> HistoryCompactor | None:
+    tokenizer_path = os.environ.get("TUTOR_TOKENIZER_PATH", "").strip()
+    if not tokenizer_path:
+        model = os.environ.get("TUTOR_MODEL", "").strip()
+        bundled = Path("/models/deepseek-v4.1-flash-1214-tokenizer.json")
+        if model != "deepseek/deepseek-v4.1-flash-1214" or not bundled.is_file():
+            return None
+        tokenizer_path = str(bundled)
+    limit = int(os.environ.get("TUTOR_HISTORY_TOKEN_LIMIT", "").strip() or "4096")
+    if limit < 1:
+        raise RuntimeError("TUTOR_HISTORY_TOKEN_LIMIT must be a positive integer.")
+    return HistoryCompactor(Path(tokenizer_path), limit)
+
+
+compactor = history_compactor()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     recognizer = ParakeetRecognizer(os.environ["PARAKEET_MODEL_PATH"])
@@ -132,4 +150,4 @@ async def health() -> dict[str, str]:
 
 @app.websocket("/voice")
 async def voice(socket: WebSocket) -> None:
-    await voice_conversation(socket, tutor)
+    await voice_conversation(socket, tutor, compactor)

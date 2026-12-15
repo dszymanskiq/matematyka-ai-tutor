@@ -34,6 +34,7 @@ export type BoardFrame = {
   height: number;
   viewWidth: number;
   viewHeight: number;
+  viewTop?: number;
 };
 
 export type Drawing = {
@@ -92,6 +93,7 @@ export function paintTutorDrawing(
   const layers = [learner, tutor];
   for (const context of layers) {
     context.save();
+    context.translate(0, frame.viewTop ?? 0);
     context.scale(
       frame.viewWidth / frame.width,
       frame.viewHeight / frame.height,
