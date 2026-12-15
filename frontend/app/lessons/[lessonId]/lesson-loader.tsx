@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import homeStyles from "../../home.module.css";
 import styles from "./lesson.module.css";
-import type { SavedLesson } from "./lesson-progress";
+import { pendingLessonSave, type SavedLesson } from "./lesson-progress";
 import Whiteboard from "./whiteboard";
 
 export default function LessonLoader({ lessonId }: { lessonId: string }) {
@@ -19,6 +19,9 @@ export default function LessonLoader({ lessonId }: { lessonId: string }) {
 
     async function loadLesson() {
       try {
+        await pendingLessonSave(Number(lessonId));
+        if (signal.aborted) return;
+
         const response = await fetch(`/api/lessons/${lessonId}`, {
           cache: "no-store",
           headers: { Accept: "application/json" },

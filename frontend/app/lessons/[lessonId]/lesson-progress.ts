@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendWithCsrf } from "../../csrf-token";
+import type { BoardSize } from "./board-snapshot";
 import type { Stroke } from "./drawing";
 import type { Drawing } from "./tutor-drawing";
 import type { LessonMessage } from "./voice-conversation";
 
-type LessonProgress = {
+export type LessonProgress = {
+  board_size?: BoardSize;
   edits: (Stroke | Drawing)[];
   history: LessonMessage[];
 };
@@ -20,8 +22,14 @@ export type SavedLesson = {
 type SaveStatus = "saved" | "saving" | "failed" | "conflict";
 type PendingSave = {
   revision: number;
-  body: { version: number; progress: LessonProgress };
+  body: string;
 };
+
+const pendingSaves = new Map<number, Promise<boolean>>();
+
+export function pendingLessonSave(id: number) {
+  return pendingSaves.get(id);
+}
 
 export function useLessonProgress(
   lesson: SavedLesson,
@@ -34,7 +42,6 @@ export function useLessonProgress(
     revision: 0,
     savedRevision: 0,
     timer: undefined as number | undefined,
-    request: null as Promise<boolean> | null,
     pending: null as PendingSave | null,
     conflict: false,
   });
@@ -42,7 +49,8 @@ export function useLessonProgress(
   const flush = useCallback(() => {
     const progress = state.current;
     window.clearTimeout(progress.timer);
-    if (progress.request) return progress.request;
+    const active = pendingLessonSave(id);
+    if (active) return active;
     if (progress.conflict) return Promise.resolve(false);
     if (progress.revision === progress.savedRevision)
       return Promise.resolve(true);
@@ -52,10 +60,10 @@ export function useLessonProgress(
       while (progress.revision !== progress.savedRevision) {
         const pending = (progress.pending ??= {
           revision: progress.revision,
-          body: {
+          body: JSON.stringify({
             version: progress.version,
-            progress: structuredClone(readProgress()),
-          },
+            progress: readProgress(),
+          }),
         });
         const response = await sendWithCsrf(
           `/api/lessons/${id}`,
@@ -84,9 +92,9 @@ export function useLessonProgress(
         return false;
       })
       .finally(() => {
-        progress.request = null;
+        pendingSaves.delete(id);
       });
-    progress.request = request;
+    pendingSaves.set(id, request);
     return request;
   }, [id, readProgress]);
 

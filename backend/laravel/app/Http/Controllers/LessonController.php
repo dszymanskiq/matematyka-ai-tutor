@@ -40,7 +40,10 @@ class LessonController extends Controller
         abort_if(filter_var($lesson, FILTER_VALIDATE_INT) === false, 404);
         $data = $request->validate([
             'version' => ['required', 'integer', 'between:0,2147483646'],
-            'progress' => ['required', 'array:edits,history'],
+            'progress' => ['required', 'array:board_size,edits,history'],
+            'progress.board_size' => ['sometimes', 'required', 'array:width,height'],
+            'progress.board_size.width' => ['required_with:progress.board_size', 'integer', 'min:1'],
+            'progress.board_size.height' => ['required_with:progress.board_size', 'integer', 'min:1'],
             'progress.edits' => ['present', 'array', 'list'],
             'progress.edits.*' => ['required', 'array'],
             'progress.history' => ['present', 'array', 'list'],

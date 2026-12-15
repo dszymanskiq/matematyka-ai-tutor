@@ -39,6 +39,7 @@ class LessonHistoryTest extends TestCase
         $lesson = $user->lessons()->create();
         $url = "/api/lessons/{$lesson->id}";
         $progress = [
+            'board_size' => ['width' => 900, 'height' => 600],
             'edits' => [['tool' => 'pen', 'points' => [['x' => 12, 'y' => 18]]]],
             'history' => [['role' => 'assistant', 'content' => "  Let's start.\n"]],
         ];

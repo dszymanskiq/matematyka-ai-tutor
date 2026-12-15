@@ -113,25 +113,23 @@ export default function LessonHistory() {
     }
   }
 
-  async function refreshHistory(page: number) {
-    const latest = await readLessons(1);
-    const target = Math.min(page, latest.last_page);
-    const next = target > 1 ? await readLessons(target) : null;
-    setRecent(latest);
-    setOlder(next);
+  async function loadPage(page: number, refreshRecent = false) {
+    const latest = refreshRecent ? await readLessons(1) : null;
+    const target = Math.min(page, latest?.last_page ?? page);
+    let result = target === 1 && latest ? latest : await readLessons(target);
+    if (result.current_page > result.last_page)
+      result = await readLessons(result.last_page);
+
+    if (result.current_page === 1) setRecent(result);
+    else if (latest) setRecent(latest);
+    setOlder(result.current_page === 1 ? null : result);
   }
 
   function showPage(page: number) {
-    void changeHistory(async () => {
-      if (page === 1) {
-        await refreshHistory(1);
-        return;
-      }
-
-      const next = await readLessons(page);
-      if (page > next.last_page) await refreshHistory(page);
-      else setOlder(next);
-    }, "Could not load lesson history. Try again.");
+    void changeHistory(
+      () => loadPage(page),
+      "Could not load lesson history. Try again.",
+    );
   }
 
   function deleteLessons(id?: number) {
@@ -143,7 +141,7 @@ export default function LessonHistory() {
       const response = await sendWithCsrf(path, "DELETE");
       if (!response.ok) throw new Error("Could not delete lessons");
 
-      await refreshHistory(page);
+      await loadPage(page, true);
     }, "Could not update lesson history. Try again.");
   }
 

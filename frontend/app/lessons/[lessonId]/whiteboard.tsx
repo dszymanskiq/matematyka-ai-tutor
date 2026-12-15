@@ -9,11 +9,15 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { LessonBoard } from "./board-snapshot";
+import type { BoardSize, LessonBoard } from "./board-snapshot";
 import { paintStroke, type Point, type Stroke, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
-import { useLessonProgress, type SavedLesson } from "./lesson-progress";
+import {
+  useLessonProgress,
+  type LessonProgress,
+  type SavedLesson,
+} from "./lesson-progress";
 import {
   paintTutorDrawing,
   prepareDrawing,
@@ -21,19 +25,48 @@ import {
 } from "./tutor-drawing";
 import VoiceTutor from "./voice-tutor";
 
-function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
+function boardPoint(
+  event: PointerEvent,
+  bounds: DOMRect,
+  size: BoardSize,
+): Point | null {
   const x = event.clientX - bounds.left;
   const y = event.clientY - bounds.top;
   if (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) return null;
 
-  return { x, y };
+  return {
+    x: (x * size.width) / bounds.width,
+    y: (y * size.height) / bounds.height,
+  };
+}
+
+function legacyBoardSize(
+  available: BoardSize,
+  edits: LessonProgress["edits"] = [],
+): BoardSize {
+  let { width, height } = available;
+  for (const edit of edits) {
+    if ("tool" in edit) {
+      for (const point of edit.points) {
+        width = Math.max(width, point.x + 2);
+        height = Math.max(height, point.y + 2);
+      }
+    } else {
+      width = Math.max(width, edit.frame.viewWidth);
+      height = Math.max(height, edit.frame.viewHeight);
+    }
+  }
+  return { width: Math.ceil(width), height: Math.ceil(height) };
 }
 
 export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
   const router = useRouter();
+  const sheet = useRef<HTMLDivElement>(null);
+  const surface = useRef<HTMLDivElement>(null);
   const board = useRef<LessonBoard>({
     canvas: null,
     tutorCanvas: null,
+    size: lesson.progress?.board_size ?? null,
     drawing: false,
     revision: 0,
     reviewed: { revision: 0, fingerprint: "" },
@@ -54,6 +87,7 @@ export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
   >(savedEdits?.length ? "loading" : "ready");
   const readProgress = useCallback(
     () => ({
+      board_size: board.current.size ?? undefined,
       edits: edits.current.map((edit) => ("tool" in edit ? edit : edit.source)),
       history: history.current,
     }),
@@ -71,7 +105,9 @@ export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
   useEffect(() => {
     const currentBoard = board.current;
     const { canvas, tutorCanvas } = currentBoard;
-    if (!canvas || !tutorCanvas) return;
+    const container = sheet.current;
+    const drawingSurface = surface.current;
+    if (!canvas || !tutorCanvas || !container || !drawingSurface) return;
     const learnerContext = canvas.getContext("2d");
     const tutorContext = tutorCanvas.getContext("2d");
     if (!learnerContext || !tutorContext) return;
@@ -90,20 +126,33 @@ export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
     };
 
     const resize = () => {
+      const { clientWidth: width, clientHeight: height } = container;
+      if (!width || !height) return;
+      const size = (currentBoard.size ??= legacyBoardSize(
+        { width, height },
+        savedEdits,
+      ));
+      const scale = Math.min(width / size.width, height / size.height);
+      const displayWidth = size.width * scale;
+      const displayHeight = size.height * scale;
+      drawingSurface.style.width = `${displayWidth}px`;
+      drawingSurface.style.height = `${displayHeight}px`;
+
       const ratio = window.devicePixelRatio || 1;
-      const bounds = canvas.getBoundingClientRect();
-      canvas.width = Math.round(bounds.width * ratio);
-      canvas.height = Math.round(bounds.height * ratio);
-      learnerContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+      canvas.width = Math.max(1, Math.round(displayWidth * ratio));
+      canvas.height = Math.max(1, Math.round(displayHeight * ratio));
       tutorCanvas.width = canvas.width;
       tutorCanvas.height = canvas.height;
-      tutorContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const scaleX = canvas.width / size.width;
+      const scaleY = canvas.height / size.height;
+      learnerContext.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+      tutorContext.setTransform(scaleX, 0, 0, scaleY, 0, 0);
 
       for (const edit of edits.current) paintEdit(edit);
     };
 
     const observer = new ResizeObserver(resize);
-    observer.observe(canvas);
+    observer.observe(container);
     resize();
     let mounted = true;
     if (savedEdits?.length) {
@@ -149,9 +198,14 @@ export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
 
     const canvas = event.currentTarget;
     const context = canvas.getContext("2d");
-    if (!context) return;
+    const { size } = board.current;
+    if (!context || !size) return;
 
-    const point = boardPoint(event.nativeEvent, canvas.getBoundingClientRect());
+    const point = boardPoint(
+      event.nativeEvent,
+      canvas.getBoundingClientRect(),
+      size,
+    );
     if (!point) return;
 
     if (event.pointerType !== "touch") setCursorReady(true);
@@ -178,14 +232,15 @@ export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
 
     const canvas = event.currentTarget;
     const context = canvas.getContext("2d");
-    if (!context) return;
+    const { size } = board.current;
+    if (!context || !size) return;
 
     const bounds = canvas.getBoundingClientRect();
     const samples = event.nativeEvent.getCoalescedEvents?.();
     const { tool } = current;
 
     for (const sample of samples?.length ? samples : [event.nativeEvent]) {
-      const next = boardPoint(sample, bounds);
+      const next = boardPoint(sample, bounds, size);
       if (!next) {
         current.stroke = null;
         continue;
@@ -276,26 +331,29 @@ export default function Whiteboard({ lesson }: { lesson: SavedLesson }) {
         )}
       </header>
       <div
+        ref={sheet}
         className={styles.sheet}
         data-tool={tool}
         data-cursor-ready={cursorReady || undefined}
       >
-        <canvas
-          ref={setCanvas}
-          aria-label="Drawing area"
-          onPointerDown={startStroke}
-          onPointerMove={extendStroke}
-          onPointerUp={finishStroke}
-          onPointerCancel={finishStroke}
-          onLostPointerCapture={finishStroke}
-        >
-          Your browser does not support canvas drawing.
-        </canvas>
-        <canvas
-          ref={setTutorCanvas}
-          className={styles.tutorCanvas}
-          aria-hidden="true"
-        />
+        <div ref={surface} className={styles.surface}>
+          <canvas
+            ref={setCanvas}
+            aria-label="Drawing area"
+            onPointerDown={startStroke}
+            onPointerMove={extendStroke}
+            onPointerUp={finishStroke}
+            onPointerCancel={finishStroke}
+            onLostPointerCapture={finishStroke}
+          >
+            Your browser does not support canvas drawing.
+          </canvas>
+          <canvas
+            ref={setTutorCanvas}
+            className={styles.tutorCanvas}
+            aria-hidden="true"
+          />
+        </div>
       </div>
       <footer className={styles.saveStatus} role="status">
         {restoration === "loading" && "Restoring the whiteboard…"}
