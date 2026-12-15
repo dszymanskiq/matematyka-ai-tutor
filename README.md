@@ -56,7 +56,8 @@ Both configurations can stay in `.env`. Change `TUTOR_PROVIDER` and run
 `docker compose up -d --wait tutor` to apply the change.
 
 `TUTOR_MAX_TOKENS` caps generated tokens for either connection and defaults to
-`140`. For models with reasoning, the limit may also cover reasoning tokens.
+`5000`. The budget covers speech and drawing commands and may also cover
+reasoning tokens.
 Set `TUTOR_REASONING_EFFORT` to a level your model and provider accept, such as
 `low`, `medium`, or `high`. Ollama also accepts `on` for models that use a
 thinking toggle. A blank value keeps reasoning off for Ollama and OpenRouter
@@ -69,11 +70,9 @@ speech transcript.
 
 ### Whiteboard vision
 
-Choose a model that supports image input so the tutor can read the whiteboard.
-During a voice session, the tutor receives a compressed whiteboard snapshot after
-three seconds without a stroke. When you write and speak together, your transcript
-and the snapshot go in one model request after both inputs have settled. The
-snapshot contains the drawing area and is capped at 1280 px on its longest edge.
+Choose a model that supports image input. The tutor uses snapshots to read the
+whiteboard. While speaking, it can draw, write text and LaTeX, and erase lines
+or areas.
 
 ## Voice
 

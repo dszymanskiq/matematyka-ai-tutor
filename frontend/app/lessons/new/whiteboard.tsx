@@ -12,6 +12,7 @@ import type { LessonBoard } from "./board-snapshot";
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
+import { paintTutorDrawing, type TutorDrawing } from "./tutor-drawing";
 import VoiceTutor from "./voice-tutor";
 
 type Stroke = { tool: Tool; points: Point[] };
@@ -27,16 +28,17 @@ function boardPoint(event: PointerEvent, bounds: DOMRect): Point | null {
 export default function Whiteboard() {
   const board = useRef<LessonBoard>({
     canvas: null,
+    tutorCanvas: null,
     drawing: false,
     revision: 0,
     reviewed: { revision: 0, fingerprint: "" },
     lastStrokeAt: 0,
   });
-  const strokes = useRef<Stroke[]>([]);
+  const edits = useRef<(Stroke | TutorDrawing)[]>([]);
   const active = useRef<{
     pointerId: number;
     tool: Tool;
-    points: Point[] | null;
+    stroke: Stroke | null;
   } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
   const [cursorReady, setCursorReady] = useState(false);
@@ -44,29 +46,50 @@ export default function Whiteboard() {
   const setCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
     board.current.canvas = canvas;
   }, []);
+  const setTutorCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    board.current.tutorCanvas = canvas;
+  }, []);
 
   useEffect(() => {
-    const canvas = board.current.canvas;
-    if (!canvas) return;
-    const context = canvas.getContext("2d");
-    if (!context) return;
+    const currentBoard = board.current;
+    const { canvas, tutorCanvas } = currentBoard;
+    if (!canvas || !tutorCanvas) return;
+    const learnerContext = canvas.getContext("2d");
+    const tutorContext = tutorCanvas.getContext("2d");
+    if (!learnerContext || !tutorContext) return;
+
+    const paintEdit = (edit: Stroke | TutorDrawing) => {
+      if ("tool" in edit) {
+        paintStroke(learnerContext, edit.tool, edit.points);
+      } else {
+        paintTutorDrawing(learnerContext, tutorContext, edit);
+      }
+    };
+    currentBoard.draw = (drawing) => {
+      paintEdit(drawing);
+      edits.current.push(drawing);
+    };
 
     const resize = () => {
       const ratio = window.devicePixelRatio || 1;
       const bounds = canvas.getBoundingClientRect();
       canvas.width = Math.round(bounds.width * ratio);
       canvas.height = Math.round(bounds.height * ratio);
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      learnerContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+      tutorCanvas.width = canvas.width;
+      tutorCanvas.height = canvas.height;
+      tutorContext.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      for (const stroke of strokes.current) {
-        paintStroke(context, stroke.tool, stroke.points);
-      }
+      for (const edit of edits.current) paintEdit(edit);
     };
 
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     resize();
-    return () => observer.disconnect();
+    return () => {
+      currentBoard.draw = undefined;
+      observer.disconnect();
+    };
   }, []);
 
   function selectTool(nextTool: Tool) {
@@ -84,11 +107,11 @@ export default function Whiteboard() {
     if (!point) return;
 
     if (event.pointerType !== "touch") setCursorReady(true);
-    const points = [point];
+    const stroke = { tool, points: [point] };
     canvas.setPointerCapture(event.pointerId);
-    active.current = { pointerId: event.pointerId, tool, points };
-    strokes.current.push({ tool, points });
-    paintStroke(context, tool, points);
+    active.current = { pointerId: event.pointerId, tool, stroke };
+    edits.current.push(stroke);
+    paintStroke(context, tool, stroke.points);
     board.current.drawing = true;
     board.current.onChange?.();
   }
@@ -116,22 +139,29 @@ export default function Whiteboard() {
     for (const sample of samples?.length ? samples : [event.nativeEvent]) {
       const next = boardPoint(sample, bounds);
       if (!next) {
-        current.points = null;
+        current.stroke = null;
         continue;
       }
 
-      const points = current.points;
-      if (!points) {
-        current.points = [next];
-        strokes.current.push({ tool, points: current.points });
-        paintStroke(context, tool, current.points);
+      const stroke = current.stroke;
+      if (!stroke) {
+        current.stroke = { tool, points: [next] };
+        edits.current.push(current.stroke);
+        paintStroke(context, tool, current.stroke.points);
         continue;
       }
 
-      const previous = points[points.length - 1];
+      const previous = stroke.points[stroke.points.length - 1];
       if (next.x === previous.x && next.y === previous.y) continue;
-      paintStroke(context, tool, [previous, next]);
-      points.push(next);
+      const segment = [previous, next];
+      paintStroke(context, tool, segment);
+      // Record the rest of the stroke after any tutor edit that arrived mid-stroke.
+      if (edits.current.at(-1) === stroke) {
+        stroke.points.push(next);
+      } else {
+        current.stroke = { tool, points: segment };
+        edits.current.push(current.stroke);
+      }
     }
   }
 
@@ -198,6 +228,11 @@ export default function Whiteboard() {
         >
           Your browser does not support canvas drawing.
         </canvas>
+        <canvas
+          ref={setTutorCanvas}
+          className={styles.tutorCanvas}
+          aria-hidden="true"
+        />
       </div>
     </section>
   );

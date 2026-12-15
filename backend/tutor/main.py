@@ -34,7 +34,7 @@ def chat_model() -> BaseChatModel:
     model = os.environ.get("TUTOR_MODEL", "").strip()
     reasoning_effort = os.environ.get("TUTOR_REASONING_EFFORT", "").strip() or None
     try:
-        max_tokens = int(os.environ.get("TUTOR_MAX_TOKENS", "").strip() or "140")
+        max_tokens = int(os.environ.get("TUTOR_MAX_TOKENS", "").strip() or "5000")
         if max_tokens < 1:
             raise ValueError
     except ValueError:
@@ -79,6 +79,7 @@ def chat_model() -> BaseChatModel:
         )
     if openrouter:
         extra_body["plugins"] = [{"id": "context-compression", "enabled": False}]
+        extra_body["response_format"] = {"type": "json_object"}
     if providers:
         routing = {"only": providers, "allow_fallbacks": len(providers) > 1}
         if len(providers) > 1:
