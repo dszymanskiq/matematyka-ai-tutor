@@ -64,27 +64,11 @@ thinking toggle. A blank value keeps reasoning off for Ollama and OpenRouter
 and uses the provider default for other OpenAI-compatible endpoints. Use `none`
 to request that reasoning be disabled explicitly.
 
-Lessons save the full transcript. If a matching tokenizer is available, the tutor
-counts the transcript’s text tokens and compacts its oldest half at a turn
-boundary when it reaches `TUTOR_HISTORY_TOKEN_LIMIT` (4,096 by default). A
-background request summarizes that part while the lesson continues. Recent
-messages are sent verbatim, and the same summary is reused until the next
-compaction. Text tokens exclude board images and provider-specific formatting.
-
-To enable compaction, place the selected model's Hugging Face-compatible
-`tokenizer.json` in `models/` and mount it with `compose.override.yaml`.
-
-```yaml
-services:
-  tutor:
-    environment:
-      TUTOR_TOKENIZER_PATH: /models/tokenizer.json
-    volumes:
-      - ./models/tokenizer.json:/models/tokenizer.json:ro
-```
-
-A matching tokenizer is required for new compactions. Saved summaries remain
-available when you resume a lesson.
+Lessons save the full transcript. The tutor estimates history size at four
+characters per token. The default `TUTOR_HISTORY_TOKEN_LIMIT` of 4,096 triggers
+compaction at 16,384 characters of history text. The tutor summarizes the oldest
+half by length, ending at a turn boundary, in the background. Recent messages
+are sent verbatim, and the same summary is reused until the next compaction.
 
 ### Whiteboard vision
 

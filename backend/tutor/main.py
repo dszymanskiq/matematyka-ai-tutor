@@ -104,10 +104,7 @@ def chat_model() -> ChatOpenAI | ChatOllama:
 tutor = chat_model()
 
 
-def history_compactor(model: ChatOpenAI | ChatOllama) -> HistoryCompactor | None:
-    tokenizer_path = os.environ.get("TUTOR_TOKENIZER_PATH", "").strip()
-    if not tokenizer_path:
-        return None
+def history_compactor(model: ChatOpenAI | ChatOllama) -> HistoryCompactor:
     limit = int(os.environ.get("TUTOR_HISTORY_TOKEN_LIMIT", "").strip() or "4096")
     if limit < 1:
         raise RuntimeError("TUTOR_HISTORY_TOKEN_LIMIT must be a positive integer.")
@@ -115,7 +112,7 @@ def history_compactor(model: ChatOpenAI | ChatOllama) -> HistoryCompactor | None
         options = {"num_predict": min(model.num_predict or summary_token_limit, summary_token_limit)}
     else:
         options = {"max_tokens": min(model.max_tokens or summary_token_limit, summary_token_limit)}
-    return HistoryCompactor(Path(tokenizer_path), limit, model.model_copy(update=options))
+    return HistoryCompactor(limit, model.model_copy(update=options))
 
 
 compactor = history_compactor(tutor)

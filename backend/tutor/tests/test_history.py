@@ -1,7 +1,5 @@
 import unittest
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 from langchain_core.messages import AIMessage
 
@@ -19,24 +17,27 @@ def lesson_history() -> list[LessonMessage]:
 
 
 class HistoryTests(unittest.IsolatedAsyncioTestCase):
-    def test_selects_an_oldest_prefix_by_tokens_and_keeps_complete_turns(self):
+    def test_selects_an_oldest_prefix_by_character_count_at_a_turn_boundary(self):
         history = lesson_history()
-        tokens = [10, 25, 20, 7, 3]
-        self.assertEqual(oldest_half(tokens, history, 66), 0)
-        self.assertEqual(oldest_half(tokens, history, 65), 1)
-        self.assertEqual(oldest_half([8, 8, 8, 16, 8], history, 48), 3)
+        total = sum(len(message.content) for message in history)
+        self.assertEqual(oldest_half(history, total + 1), 0)
+        self.assertEqual(oldest_half(history, total), 3)
         self.assertEqual(history[3].content, "  Is this the right next step?\n")
+
+    def test_estimates_four_characters_per_token(self):
+        history = [
+            LessonMessage(role=role, content="a² + b² ")
+            for role in ("user", "assistant", "user", "assistant")
+        ]
+        self.assertEqual(HistoryCompactor(9, AsyncMock()).cut(history), 0)
+        self.assertEqual(HistoryCompactor(8, AsyncMock()).cut(history), 2)
 
     async def test_updates_previous_summary_with_only_the_selected_prefix(self):
         history = lesson_history()
         compact = HistoryCompact(through=10, summary="We started with fractions.")
         tutor = AsyncMock()
         tutor.ainvoke.return_value = AIMessage('{"summary":"We simplified a fraction."}')
-        with patch("history.Tokenizer.from_file") as load_tokenizer:
-            load_tokenizer.return_value.encode.side_effect = (
-                lambda text, **options: SimpleNamespace(ids=text.split())
-            )
-            compactor = HistoryCompactor(Path("tokenizer.json"), 20, tutor)
+        compactor = HistoryCompactor(20, tutor)
         result = await compactor.summarize(compact, history[:3])
         self.assertEqual(result, HistoryCompact(through=13, summary="We simplified a fraction."))
         messages = tutor.ainvoke.call_args.args[0]

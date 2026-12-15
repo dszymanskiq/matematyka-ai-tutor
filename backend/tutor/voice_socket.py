@@ -274,7 +274,7 @@ async def reply_to_turn(
 
 
 async def voice_conversation(
-    socket: WebSocket, tutor: BaseChatModel, compactor: HistoryCompactor | None = None,
+    socket: WebSocket, tutor: BaseChatModel, compactor: HistoryCompactor,
 ) -> None:
     origin = socket.headers.get("origin", "")
     browser_host = socket.headers.get("x-forwarded-host") or socket.headers.get("host")
@@ -308,8 +308,7 @@ async def voice_conversation(
 
         async def compact_history(command: VoiceCommand) -> None:
             nonlocal last_compaction, next_compaction_attempt
-            assert compactor is not None
-            cut = await run_in_threadpool(compactor.cut, command.history)
+            cut = compactor.cut(command.history)
             if not cut:
                 return
             through = command.compact.through if command.compact else 0
@@ -329,7 +328,6 @@ async def voice_conversation(
             through = command.compact.through if command.compact else 0
             if (
                 replied
-                and compactor is not None
                 and (compaction is None or compaction.done())
                 and through >= last_compaction
                 and through + len(command.history) >= next_compaction_attempt
