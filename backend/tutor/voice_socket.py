@@ -306,7 +306,7 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
                 if pcm is not None:
                     if recording is not None:
                         try:
-                            await run_in_threadpool(recording.feed, pcm)
+                            recording.feed(pcm)
                         except InvalidRecording as error:
                             await send_error(socket, active_turn, str(error))
                             recording = None
@@ -326,7 +326,7 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
                         response = None
                     active_turn = command.turn if command.type == "start" else None
                     recording = (
-                        await run_in_threadpool(SpeechRecognition, socket.app.state.recognizer)
+                        SpeechRecognition(socket.app.state.recognizer)
                         if command.type == "start" and command.record_audio else None
                     )
                 elif command.turn == active_turn:

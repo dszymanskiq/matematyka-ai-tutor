@@ -1,12 +1,14 @@
-import json
+import logging
 import os
 from collections.abc import Generator
 from pathlib import Path
+from threading import Lock
 
 import numpy as np
+from crispasr import Session
 from ptts import TTS, set_num_threads
-from vosk import KaldiRecognizer, Model, SetLogLevel
 
+logger = logging.getLogger(__name__)
 SAMPLE_RATE = 16_000
 MAX_RECORDING_BYTES = 24 * SAMPLE_RATE * 2
 
@@ -15,9 +17,24 @@ class InvalidRecording(ValueError):
     pass
 
 
-def load_recognizer(model_path: str) -> Model:
-    SetLogLevel(-1)
-    return Model(model_path)
+class ParakeetRecognizer:
+    def __init__(self, model_path: str):
+        self.session = Session(model_path, backend="parakeet", n_threads=4, use_gpu=False)
+        self.lock = Lock()
+
+    def transcribe(self, pcm: bytearray) -> str:
+        samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+        try:
+            with self.lock:
+                segments = self.session.transcribe(samples, sample_rate=SAMPLE_RATE)
+        except RuntimeError as error:
+            logger.exception("Could not transcribe the recording with Parakeet.")
+            raise InvalidRecording("Could not transcribe the recording. Try again.") from error
+        return " ".join(segment.text for segment in segments).strip()
+
+    def close(self) -> None:
+        with self.lock:
+            self.session.close()
 
 
 def load_voice(model_path: Path) -> TTS:
@@ -29,24 +46,20 @@ def load_voice(model_path: Path) -> TTS:
 
 
 class SpeechRecognition:
-    def __init__(self, model: Model):
-        self.recognizer = KaldiRecognizer(model, SAMPLE_RATE)
-        self.segments: list[str] = []
-        self.bytes_received = 0
+    def __init__(self, recognizer: ParakeetRecognizer):
+        self.recognizer = recognizer
+        self.pcm = bytearray()
 
     def feed(self, pcm: bytes) -> None:
-        self.bytes_received += len(pcm)
-        if self.bytes_received > MAX_RECORDING_BYTES:
+        if len(self.pcm) + len(pcm) > MAX_RECORDING_BYTES:
             raise InvalidRecording("That turn was too long. Try a shorter explanation.")
         # Each 16-bit PCM sample takes two bytes.
         if len(pcm) % 2:
             raise InvalidRecording("Could not read the recording. Try again.")
-        if self.recognizer.AcceptWaveform(pcm):
-            self.segments.append(json.loads(self.recognizer.Result())["text"])
+        self.pcm.extend(pcm)
 
     def finish(self) -> str:
-        self.segments.append(json.loads(self.recognizer.FinalResult())["text"])
-        transcript = " ".join(filter(None, self.segments))
+        transcript = self.recognizer.transcribe(self.pcm) if self.pcm else ""
         if not transcript:
             raise InvalidRecording("No speech was recognized. Try again.")
         return transcript
