@@ -20,9 +20,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/lessons', [LessonController::class, 'index']);
     Route::post('/lessons', [LessonController::class, 'store']);
     Route::delete('/lessons', [LessonController::class, 'destroyAll']);
-    Route::get('/lessons/{lesson}', [LessonController::class, 'show'])->whereNumber('lesson');
-    Route::patch('/lessons/{lesson}', [LessonController::class, 'update'])->whereNumber('lesson');
-    Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])->whereNumber('lesson');
+
+    Route::prefix('lessons/{lesson}')->whereNumber('lesson')->group(function () {
+        Route::get('/', [LessonController::class, 'show']);
+        Route::patch('/', [LessonController::class, 'update']);
+        Route::delete('/', [LessonController::class, 'destroy'])
+            ->missing(fn () => response()->noContent());
+    });
 });
 
 Route::get('/health', function (): JsonResponse {

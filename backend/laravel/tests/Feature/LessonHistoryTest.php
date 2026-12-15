@@ -74,6 +74,16 @@ class LessonHistoryTest extends TestCase
         $this->assertNull($lesson->fresh()->progress);
     }
 
+    public function test_out_of_range_lesson_ids_return_not_found(): void
+    {
+        $this->actingAs(User::factory()->create(), 'web');
+        $url = '/api/lessons/9223372036854775808';
+
+        $this->getJson($url)->assertNotFound();
+        $this->patchJson($url)->assertNotFound();
+        $this->deleteJson($url)->assertNotFound();
+    }
+
     public function test_a_learner_sees_only_their_own_lessons_in_pages_of_five(): void
     {
         $user = User::factory()->create();
@@ -102,6 +112,7 @@ class LessonHistoryTest extends TestCase
         $otherLesson = User::factory()->create()->lessons()->create();
 
         $this->actingAs($user, 'web')->deleteJson("/api/lessons/{$otherLesson->id}")->assertNoContent();
+        $this->deleteJson("/api/lessons/{$first->id}")->assertNoContent();
         $this->deleteJson("/api/lessons/{$first->id}")->assertNoContent();
         $this->assertModelMissing($first);
         $this->assertSame(1, $user->lessons()->count());
