@@ -21,7 +21,7 @@ class TutorSettingsTest extends TestCase
     {
         $user = User::factory()->create();
         $otherUser = User::factory()->create();
-        $instructions = 'Give me hints first.';
+        $instructions = trim(str_repeat('Give me hints first. ', 110));
 
         $this->actingAs($user, 'web')->patchJson('/api/tutor-settings', [
             'tutor_instructions' => "  $instructions  ",
@@ -39,11 +39,11 @@ class TutorSettingsTest extends TestCase
         $this->assertNull($user->fresh()->tutor_instructions);
     }
 
-    public function test_instructions_must_be_text_within_the_limit(): void
+    public function test_instructions_must_be_valid_text(): void
     {
         $this->actingAs(User::factory()->create(), 'web');
 
-        foreach ([['Give me hints.'], str_repeat('a', 2001), "Give\0hints."] as $invalid) {
+        foreach ([['Give me hints.'], "Give\0hints."] as $invalid) {
             $this->patchJson('/api/tutor-settings', [
                 'tutor_instructions' => $invalid,
             ])->assertUnprocessable()->assertJsonValidationErrors('tutor_instructions');

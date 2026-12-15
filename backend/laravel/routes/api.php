@@ -13,7 +13,7 @@ Route::get('/me', function (Request $request): JsonResponse {
 
 Route::patch('/tutor-settings', function (Request $request): JsonResponse {
     $settings = $request->validate([
-        'tutor_instructions' => ['present', 'nullable', 'string', 'max:2000', 'not_regex:/\x00/'],
+        'tutor_instructions' => ['present', 'nullable', 'string', 'not_regex:/\x00/'],
     ]);
 
     $user = $request->user();

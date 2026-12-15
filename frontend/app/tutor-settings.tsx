@@ -56,14 +56,13 @@ export default function TutorSettings({
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               placeholder="For example, give me a hint before showing the answer."
-              maxLength={2000}
               rows={5}
               readOnly={saving}
               aria-describedby="tutor-instructions-help"
             />
           </label>
           <p id="tutor-instructions-help" className={styles.hint}>
-            Up to 2,000 characters. Leave blank to clear your instructions.
+            Leave blank to clear your instructions.
           </p>
           {error && (
             <p className={styles.error} role="alert">
