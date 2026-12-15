@@ -1,0 +1,63 @@
+.history {
+  margin-top: 1.25rem;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.list li + li {
+  border-top: 1px solid #e6eee6;
+}
+
+.lessonDetails {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.65rem;
+  padding-block: 0.35rem;
+}
+
+.actions {
+  flex-wrap: wrap;
+}
+
+.deleteLesson {
+  display: grid;
+  flex: 0 0 2.75rem;
+  min-height: 2.75rem;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0.55rem;
+  background: transparent;
+  color: #8a3029;
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.deleteLesson:hover,
+.deleteAll:hover {
+  background: #faefee;
+}
+
+.deleteAll {
+  justify-self: start;
+  color: #8a3029;
+}
+
+.dialogContent {
+  display: grid;
+  gap: 1rem;
+}

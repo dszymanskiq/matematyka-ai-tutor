@@ -186,7 +186,7 @@
   background: #eff3ea;
 }
 
-.settings {
+.dialog {
   box-sizing: border-box;
   width: min(28rem, calc(100% - 2.5rem));
   max-height: calc(100dvh - 2.5rem);
@@ -198,11 +198,11 @@
   box-shadow: 0 14px 40px #23433226;
 }
 
-.settings::backdrop {
+.dialog::backdrop {
   background: #19272059;
 }
 
-.settings textarea {
+.dialog textarea {
   width: 100%;
   resize: vertical;
 }

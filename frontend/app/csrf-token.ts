@@ -1,7 +1,6 @@
-export async function csrfToken(signal?: AbortSignal) {
+async function csrfToken() {
   const csrfResponse = await fetch("/sanctum/csrf-cookie", {
     cache: "no-store",
-    signal,
     headers: { Accept: "application/json" },
   });
   if (!csrfResponse.ok) throw new Error("Could not initialize the session");
@@ -12,4 +11,22 @@ export async function csrfToken(signal?: AbortSignal) {
     .find((cookie) => cookie.startsWith(cookiePrefix));
   if (!csrfCookie) throw new Error("Missing CSRF cookie");
   return decodeURIComponent(csrfCookie.slice(cookiePrefix.length));
+}
+
+export async function sendWithCsrf(
+  path: string,
+  method: "POST" | "PATCH" | "DELETE",
+  body?: Record<string, string>,
+) {
+  const csrf = await csrfToken();
+
+  return fetch(path, {
+    method,
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "X-XSRF-TOKEN": csrf,
+    },
+    body: JSON.stringify(body),
+  });
 }

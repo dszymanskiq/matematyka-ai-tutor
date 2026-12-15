@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { csrfToken } from "./csrf-token";
+import { sendWithCsrf } from "./csrf-token";
 import styles from "./home.module.css";
 import { prepareLessonAudio } from "./lesson-audio";
+import LessonHistory from "./lesson-history";
 import TutorSettings from "./tutor-settings";
 
 type Account = {
@@ -32,28 +33,13 @@ async function readAccount(signal?: AbortSignal): Promise<Account | null> {
   return response.json();
 }
 
-async function sendWithCsrf(
-  path: string,
-  method: "POST" | "PATCH",
-  body?: Record<string, string>,
-) {
-  const csrf = await csrfToken();
-
-  return fetch(path, {
-    method,
-    headers: {
-      ...jsonHeaders,
-      "Content-Type": "application/json",
-      "X-XSRF-TOKEN": csrf,
-    },
-    body: JSON.stringify(body),
-  });
-}
-
 export default function AuthPanel() {
+  const router = useRouter();
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<
+    "signing-in" | "signing-out" | "starting-lesson" | null
+  >(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -81,7 +67,7 @@ export default function AuthPanel() {
     const password = String(form.get("password") ?? "");
     const unavailable = "Could not sign in. Please try again.";
 
-    setPending(true);
+    setPending("signing-in");
     setError("");
     try {
       const response = await sendWithCsrf("/api/login", "POST", {
@@ -99,12 +85,12 @@ export default function AuthPanel() {
     } catch {
       setError(unavailable);
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
   async function signOut() {
-    setPending(true);
+    setPending("signing-out");
     setError("");
     try {
       const response = await sendWithCsrf("/api/logout", "POST");
@@ -114,7 +100,22 @@ export default function AuthPanel() {
     } catch {
       setError("Could not sign out. Please try again.");
     } finally {
-      setPending(false);
+      setPending(null);
+    }
+  }
+
+  async function startLesson() {
+    setPending("starting-lesson");
+    setError("");
+    try {
+      prepareLessonAudio();
+      const response = await sendWithCsrf("/api/lessons", "POST");
+      if (!response.ok) throw new Error("Could not create the lesson");
+
+      router.push("/lessons/new");
+    } catch {
+      setError("Could not start the lesson. Please try again.");
+      setPending(null);
     }
   }
 
@@ -138,74 +139,87 @@ export default function AuthPanel() {
   }
 
   return (
-    <section className={styles.card} aria-label="Account" aria-busy={pending}>
-      {account ? (
-        <>
-          <div className={styles.accountRow}>
-            <div className={styles.profile}>
-              <span className={styles.initial} aria-hidden="true">
-                {Array.from(account.name.trim())[0]?.toUpperCase()}
-              </span>
-              <div className={styles.identity}>
-                <h2>{account.name}</h2>
-                <p>{account.email}</p>
+    <>
+      <section
+        className={styles.card}
+        aria-label="Account"
+        aria-busy={pending !== null}
+      >
+        {account ? (
+          <>
+            <div className={styles.accountRow}>
+              <div className={styles.profile}>
+                <span className={styles.initial} aria-hidden="true">
+                  {Array.from(account.name.trim())[0]?.toUpperCase()}
+                </span>
+                <div className={styles.identity}>
+                  <h2>{account.name}</h2>
+                  <p>{account.email}</p>
+                </div>
               </div>
+              <button
+                className={styles.signOut}
+                type="button"
+                disabled={pending !== null}
+                onClick={signOut}
+              >
+                {pending === "signing-out" ? "Signing out…" : "Sign out"}
+              </button>
             </div>
             <button
-              className={styles.signOut}
+              className={styles.primary}
               type="button"
-              disabled={pending}
-              onClick={signOut}
+              disabled={pending !== null}
+              onClick={startLesson}
             >
-              {pending ? "Signing out…" : "Sign out"}
+              {pending === "starting-lesson"
+                ? "Starting lesson…"
+                : "Start a new lesson"}
             </button>
-          </div>
-          <Link
-            className={styles.primary}
-            href="/lessons/new"
-            prefetch={false}
-            onNavigate={prepareLessonAudio}
-          >
-            Start a new lesson
-          </Link>
-          <TutorSettings
-            instructions={account.tutor_instructions}
-            onSave={saveTutorInstructions}
-          />
-        </>
-      ) : (
-        <>
-          <h2>Sign in</h2>
-          <form className={styles.form} onSubmit={signIn}>
-            <label>
-              Email
-              <input
-                name="email"
-                type="email"
-                autoComplete="username"
-                required
-              />
-            </label>
-            <label>
-              Password
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <button className={styles.primary} type="submit" disabled={pending}>
-              {pending ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-        </>
-      )}
-      {error && (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+            <TutorSettings
+              instructions={account.tutor_instructions}
+              onSave={saveTutorInstructions}
+            />
+          </>
+        ) : (
+          <>
+            <h2>Sign in</h2>
+            <form className={styles.form} onSubmit={signIn}>
+              <label>
+                Email
+                <input
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button
+                className={styles.primary}
+                type="submit"
+                disabled={pending !== null}
+              >
+                {pending ? "Signing in…" : "Sign in"}
+              </button>
+            </form>
+          </>
+        )}
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+      {account && <LessonHistory />}
+    </>
   );
 }

@@ -1,0 +1,245 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { sendWithCsrf } from "./csrf-token";
+import homeStyles from "./home.module.css";
+import styles from "./lesson-history.module.css";
+
+type Lesson = {
+  id: number;
+  created_at: string;
+};
+
+type LessonPage = {
+  data: Lesson[];
+  current_page: number;
+  last_page: number;
+};
+
+const dateFormat = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
+
+async function readLessons(
+  page: number,
+  signal?: AbortSignal,
+): Promise<LessonPage> {
+  const response = await fetch(`/api/lessons?page=${page}`, {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal,
+  });
+  if (!response.ok) throw new Error("Could not load lessons");
+
+  return response.json();
+}
+
+function LessonList({
+  lessons,
+  busy,
+  onDelete,
+}: {
+  lessons: Lesson[];
+  busy: boolean;
+  onDelete: (id: number) => void;
+}) {
+  if (lessons.length === 0)
+    return <p className={homeStyles.hint}>No lessons yet.</p>;
+
+  return (
+    <ul className={styles.list}>
+      {lessons.map((lesson) => {
+        const date = dateFormat.format(new Date(lesson.created_at));
+        return (
+          <li key={lesson.id}>
+            <div className={styles.lessonDetails}>
+              <span>Lesson {lesson.id}</span>
+              <time className={homeStyles.hint} dateTime={lesson.created_at}>
+                {date}
+              </time>
+            </div>
+            <button
+              type="button"
+              className={styles.deleteLesson}
+              title="Delete lesson"
+              aria-label={`Delete lesson ${lesson.id}`}
+              onClick={() => onDelete(lesson.id)}
+              disabled={busy}
+            >
+              ×
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export default function LessonHistory() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [recent, setRecent] = useState<LessonPage | null>(null);
+  const [older, setOlder] = useState<LessonPage | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const visiblePage = older ?? recent;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void readLessons(1, controller.signal).then(setRecent, () => {
+      if (!controller.signal.aborted)
+        setError("Could not load lesson history. Try again.");
+    });
+    return () => controller.abort();
+  }, []);
+
+  async function changeHistory(action: () => Promise<void>, failure: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refreshHistory(page: number) {
+    const latest = await readLessons(1);
+    const target = Math.min(page, latest.last_page);
+    const next = target > 1 ? await readLessons(target) : null;
+    setRecent(latest);
+    setOlder(next);
+  }
+
+  function showPage(page: number) {
+    void changeHistory(async () => {
+      if (page === 1) {
+        await refreshHistory(1);
+        return;
+      }
+
+      const next = await readLessons(page);
+      if (page > next.last_page) await refreshHistory(page);
+      else setOlder(next);
+    }, "Could not load lesson history. Try again.");
+  }
+
+  function deleteLessons(id?: number) {
+    if (id === undefined && !window.confirm("Delete all your lessons?")) return;
+
+    const page = dialog.current?.open ? (visiblePage?.current_page ?? 1) : 1;
+    void changeHistory(async () => {
+      const path = id === undefined ? "/api/lessons" : `/api/lessons/${id}`;
+      const response = await sendWithCsrf(path, "DELETE");
+      if (!response.ok) throw new Error("Could not delete lessons");
+
+      await refreshHistory(page);
+    }, "Could not update lesson history. Try again.");
+  }
+
+  function openHistory() {
+    setOlder(null);
+    dialog.current?.showModal();
+    showPage(1);
+  }
+
+  const errorMessage = error && (
+    <p className={homeStyles.error} role="alert">
+      {error}
+    </p>
+  );
+
+  return (
+    <section
+      className={`${homeStyles.card} ${styles.history}`}
+      aria-labelledby="recent-lessons-title"
+    >
+      <h2 id="recent-lessons-title">Recent lessons</h2>
+      {recent ? (
+        <LessonList
+          lessons={recent.data}
+          busy={busy}
+          onDelete={deleteLessons}
+        />
+      ) : (
+        !error && <p role="status">Loading lessons…</p>
+      )}
+      {errorMessage}
+      <button
+        className={homeStyles.secondary}
+        type="button"
+        disabled={busy || (!recent && !error)}
+        onClick={openHistory}
+      >
+        Show More
+      </button>
+
+      <dialog
+        ref={dialog}
+        className={homeStyles.dialog}
+        aria-labelledby="lesson-history-title"
+      >
+        <div className={styles.dialogContent}>
+          <div className={styles.actions}>
+            <h2 id="lesson-history-title">Lesson history</h2>
+            <button
+              className={homeStyles.secondary}
+              type="button"
+              onClick={() => dialog.current?.close()}
+            >
+              Close
+            </button>
+          </div>
+          {errorMessage}
+          {visiblePage && (
+            <>
+              <LessonList
+                lessons={visiblePage.data}
+                busy={busy}
+                onDelete={deleteLessons}
+              />
+              {visiblePage.last_page > 1 && (
+                <nav
+                  className={styles.actions}
+                  aria-label="Lesson history pages"
+                >
+                  <button
+                    className={homeStyles.secondary}
+                    type="button"
+                    disabled={busy || visiblePage.current_page === 1}
+                    onClick={() => showPage(visiblePage.current_page - 1)}
+                  >
+                    Previous
+                  </button>
+                  <span className={homeStyles.hint} role="status">
+                    Page {visiblePage.current_page} of {visiblePage.last_page}
+                  </span>
+                  <button
+                    className={homeStyles.secondary}
+                    type="button"
+                    disabled={
+                      busy || visiblePage.current_page >= visiblePage.last_page
+                    }
+                    onClick={() => showPage(visiblePage.current_page + 1)}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+              <button
+                className={`${homeStyles.secondary} ${styles.deleteAll}`}
+                type="button"
+                disabled={busy || recent?.data.length === 0}
+                onClick={() => deleteLessons()}
+              >
+                Delete all lessons
+              </button>
+            </>
+          )}
+        </div>
+      </dialog>
+    </section>
+  );
+}

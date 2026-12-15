@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\LessonController;
 use App\Http\Controllers\TutorSettingsController;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -14,6 +15,13 @@ Route::get('/me', function (Request $request): JsonResponse {
 
 Route::patch('/tutor-settings', [TutorSettingsController::class, 'update'])
     ->middleware('auth:sanctum');
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/lessons', [LessonController::class, 'index']);
+    Route::post('/lessons', [LessonController::class, 'store']);
+    Route::delete('/lessons', [LessonController::class, 'destroyAll']);
+    Route::delete('/lessons/{lesson}', [LessonController::class, 'destroy'])->whereNumber('lesson');
+});
 
 Route::get('/health', function (): JsonResponse {
     try {
