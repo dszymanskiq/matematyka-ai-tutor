@@ -43,21 +43,17 @@ export async function prepareDrawing(
   frame: BoardFrame,
   actions: DrawingAction[],
 ): Promise<TutorDrawing> {
-  return {
-    frame,
-    actions: await Promise.all(
-      actions.map(async (action) => {
-        if (action.type !== "latex") return action;
-        const { renderLatex } = await import("./latex-image");
-        const image = await renderLatex(
-          action.value,
-          action.size,
-          action.color,
-        );
-        return { ...action, image };
-      }),
-    ),
-  };
+  const preparedActions = await Promise.all(
+    actions.map(async (action) => {
+      if (action.type !== "latex") return action;
+
+      const { renderLatex } = await import("./latex-image");
+      const { value, size, color } = action;
+      const image = await renderLatex(value, size, color);
+      return { ...action, image };
+    }),
+  );
+  return { frame, actions: preparedActions };
 }
 
 function tracePath(context: CanvasRenderingContext2D, points: Position[]) {
