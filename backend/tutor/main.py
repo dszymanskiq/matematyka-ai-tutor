@@ -107,14 +107,7 @@ tutor = chat_model()
 def history_compactor(model: ChatOpenAI | ChatOllama) -> HistoryCompactor | None:
     tokenizer_path = os.environ.get("TUTOR_TOKENIZER_PATH", "").strip()
     if not tokenizer_path:
-        bundled = Path("/models/deepseek-v4.1-flash-1214-tokenizer.json")
-        if (
-            not isinstance(model, ChatOpenAI)
-            or model.model_name != "deepseek/deepseek-v4.1-flash-1214"
-            or not bundled.is_file()
-        ):
-            return None
-        tokenizer_path = str(bundled)
+        return None
     limit = int(os.environ.get("TUTOR_HISTORY_TOKEN_LIMIT", "").strip() or "4096")
     if limit < 1:
         raise RuntimeError("TUTOR_HISTORY_TOKEN_LIMIT must be a positive integer.")

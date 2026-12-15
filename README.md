@@ -71,10 +71,20 @@ background request summarizes that part while the lesson continues. Recent
 messages are sent verbatim, and the same summary is reused until the next
 compaction. Text tokens exclude board images and provider-specific formatting.
 
-Docker includes the tokenizer for DeepSeek V4.1 Flash 1214. For another model,
-mount its `tokenizer.json` into the tutor container and set
-`TUTOR_TOKENIZER_PATH` to its path. A matching tokenizer is required for new
-compactions. Saved summaries remain available when you resume a lesson.
+To enable compaction, place the selected model's Hugging Face-compatible
+`tokenizer.json` in `models/` and mount it with `compose.override.yaml`.
+
+```yaml
+services:
+  tutor:
+    environment:
+      TUTOR_TOKENIZER_PATH: /models/tokenizer.json
+    volumes:
+      - ./models/tokenizer.json:/models/tokenizer.json:ro
+```
+
+A matching tokenizer is required for new compactions. Saved summaries remain
+available when you resume a lesson.
 
 ### Whiteboard vision
 
