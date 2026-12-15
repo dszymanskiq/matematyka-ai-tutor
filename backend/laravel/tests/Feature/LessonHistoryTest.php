@@ -122,13 +122,20 @@ class LessonHistoryTest extends TestCase
 
         $this->actingAs($user, 'web')->getJson('/api/lessons')
             ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
             ->assertJsonPath('data.*.id', array_slice(array_reverse($ids), 0, 5))
-            ->assertJsonPath('current_page', 1)
-            ->assertJsonPath('last_page', 2);
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('links.next', '/api/lessons?page=2');
 
         $this->getJson('/api/lessons?page=2')
             ->assertOk()
-            ->assertJsonPath('data.*.id', [$ids[0]]);
+            ->assertJsonPath('data', [[
+                'id' => $ids[0],
+                'created_at' => $user->lessons()->findOrFail($ids[0])->created_at->toJSON(),
+            ]])
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('links.next', null);
     }
 
     public function test_single_and_bulk_deletion_are_scoped_to_the_signed_in_user(): void

@@ -14,8 +14,10 @@ type Lesson = {
 
 type LessonPage = {
   data: Lesson[];
-  current_page: number;
-  last_page: number;
+  meta: {
+    current_page: number;
+    last_page: number;
+  };
 };
 
 const dateFormat = new Intl.DateTimeFormat("en", {
@@ -91,7 +93,8 @@ export default function LessonHistory() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const visiblePage = older ?? recent;
-  const hasMoreLessons = (recent?.last_page ?? 1) > 1;
+  const pagination = visiblePage?.meta;
+  const hasMoreLessons = (recent?.meta.last_page ?? 1) > 1;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -116,14 +119,14 @@ export default function LessonHistory() {
 
   async function loadPage(page: number, refreshRecent = false) {
     const latest = refreshRecent ? await readLessons(1) : null;
-    const target = Math.min(page, latest?.last_page ?? page);
+    const target = Math.min(page, latest?.meta.last_page ?? page);
     let result = target === 1 && latest ? latest : await readLessons(target);
-    if (result.current_page > result.last_page)
-      result = await readLessons(result.last_page);
+    if (result.meta.current_page > result.meta.last_page)
+      result = await readLessons(result.meta.last_page);
 
-    if (result.current_page === 1) setRecent(result);
+    if (result.meta.current_page === 1) setRecent(result);
     else if (latest) setRecent(latest);
-    setOlder(result.current_page === 1 ? null : result);
+    setOlder(result.meta.current_page === 1 ? null : result);
   }
 
   function showPage(page: number) {
@@ -136,7 +139,7 @@ export default function LessonHistory() {
   function deleteLessons(id?: number) {
     if (id === undefined && !window.confirm("Delete all your lessons?")) return;
 
-    const page = dialog.current?.open ? (visiblePage?.current_page ?? 1) : 1;
+    const page = dialog.current?.open ? (pagination?.current_page ?? 1) : 1;
     void changeHistory(async () => {
       const path = id === undefined ? "/api/lessons" : `/api/lessons/${id}`;
       const response = await sendWithCsrf(path, "DELETE");
@@ -224,7 +227,7 @@ export default function LessonHistory() {
                 busy={busy}
                 onDelete={deleteLessons}
               />
-              {visiblePage.last_page > 1 && (
+              {pagination && pagination.last_page > 1 && (
                 <nav
                   className={styles.actions}
                   aria-label="Lesson history pages"
@@ -232,21 +235,21 @@ export default function LessonHistory() {
                   <button
                     className={homeStyles.secondary}
                     type="button"
-                    disabled={busy || visiblePage.current_page === 1}
-                    onClick={() => showPage(visiblePage.current_page - 1)}
+                    disabled={busy || pagination.current_page === 1}
+                    onClick={() => showPage(pagination.current_page - 1)}
                   >
                     Previous
                   </button>
                   <span className={homeStyles.hint} role="status">
-                    Page {visiblePage.current_page} of {visiblePage.last_page}
+                    Page {pagination.current_page} of {pagination.last_page}
                   </span>
                   <button
                     className={homeStyles.secondary}
                     type="button"
                     disabled={
-                      busy || visiblePage.current_page >= visiblePage.last_page
+                      busy || pagination.current_page >= pagination.last_page
                     }
-                    onClick={() => showPage(visiblePage.current_page + 1)}
+                    onClick={() => showPage(pagination.current_page + 1)}
                   >
                     Next
                   </button>

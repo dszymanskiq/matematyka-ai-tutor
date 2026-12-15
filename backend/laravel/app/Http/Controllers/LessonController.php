@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateLessonRequest;
 use App\Http\Resources\LessonResource;
+use App\Http\Resources\LessonSummaryResource;
 use App\Models\Lesson;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,13 +15,13 @@ class LessonController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $lessons = $request->user()->lessons()->latest('id')->paginate(5, ['id', 'created_at']);
+        $lessons = $request->user()->lessons()->latest('id')
+            ->paginate(5, ['id', 'created_at'])
+            ->withPath($request->getPathInfo());
 
-        return response()->json([
-            'data' => $lessons->items(),
-            'current_page' => $lessons->currentPage(),
-            'last_page' => $lessons->lastPage(),
-        ])->header('Cache-Control', 'no-store, private');
+        return LessonSummaryResource::collection($lessons)
+            ->response($request)
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function store(Request $request): JsonResponse
