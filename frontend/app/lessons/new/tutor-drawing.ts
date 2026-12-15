@@ -12,8 +12,7 @@ type Path = {
 type Label = { at: Position; value: string; color: string; size: number };
 type Text = Label & { type: "text" };
 type Formula = Label & { type: "latex" };
-type Layer = "learner" | "tutor";
-type EraseTarget = Layer | "both";
+type EraseTarget = "learner" | "tutor" | "both";
 type EraseAction =
   | { type: "erase_area"; target: EraseTarget; points: [Position, Position] }
   | {
@@ -83,46 +82,53 @@ function erase(context: CanvasRenderingContext2D, action: EraseAction) {
   context.globalCompositeOperation = "source-over";
 }
 
-export function paintDrawing(
-  context: CanvasRenderingContext2D,
+export function paintTutorDrawing(
+  learner: CanvasRenderingContext2D,
+  tutor: CanvasRenderingContext2D,
   { frame, actions }: TutorDrawing,
-  layer: Layer,
 ) {
-  context.save();
-  context.scale(frame.viewWidth / frame.width, frame.viewHeight / frame.height);
-  context.globalCompositeOperation = "source-over";
-  context.lineJoin = "round";
-  context.lineCap = "round";
-  context.textBaseline = "top";
+  const layers = [learner, tutor];
+  for (const context of layers) {
+    context.save();
+    context.scale(
+      frame.viewWidth / frame.width,
+      frame.viewHeight / frame.height,
+    );
+    context.globalCompositeOperation = "source-over";
+    context.lineJoin = "round";
+    context.lineCap = "round";
+  }
+  tutor.textBaseline = "top";
 
   for (const action of actions) {
     if (action.type === "erase_area" || action.type === "erase_path") {
-      if (action.target === layer || action.target === "both")
-        erase(context, action);
+      if (action.target === "learner" || action.target === "both")
+        erase(learner, action);
+      if (action.target === "tutor" || action.target === "both")
+        erase(tutor, action);
       continue;
     }
-    if (layer === "learner") continue;
 
-    context.fillStyle = action.color;
     if (action.type === "path") {
-      tracePath(context, action.points);
-      if (action.closed || action.fill) context.closePath();
+      tracePath(tutor, action.points);
+      if (action.closed || action.fill) tutor.closePath();
       if (action.fill) {
-        context.fillStyle = action.fill;
-        context.fill();
+        tutor.fillStyle = action.fill;
+        tutor.fill();
       }
-      context.strokeStyle = action.color;
-      context.lineWidth = action.width;
-      context.stroke();
+      tutor.strokeStyle = action.color;
+      tutor.lineWidth = action.width;
+      tutor.stroke();
     } else if (action.type === "latex") {
-      context.drawImage(action.image, ...action.at);
+      tutor.drawImage(action.image, ...action.at);
     } else {
       const [x, y] = action.at;
-      context.font = `${action.size}px system-ui, sans-serif`;
+      tutor.fillStyle = action.color;
+      tutor.font = `${action.size}px system-ui, sans-serif`;
       action.value.split("\n").forEach((line, index) => {
-        context.fillText(line, x, y + index * action.size * 1.2);
+        tutor.fillText(line, x, y + index * action.size * 1.2);
       });
     }
   }
-  context.restore();
+  for (const context of layers) context.restore();
 }

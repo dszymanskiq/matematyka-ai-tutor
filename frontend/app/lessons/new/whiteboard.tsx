@@ -12,7 +12,7 @@ import type { LessonBoard } from "./board-snapshot";
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
-import { paintDrawing, type TutorDrawing } from "./tutor-drawing";
+import { paintTutorDrawing, type TutorDrawing } from "./tutor-drawing";
 import VoiceTutor from "./voice-tutor";
 
 type Stroke = { tool: Tool; points: Point[] };
@@ -54,16 +54,15 @@ export default function Whiteboard() {
     const currentBoard = board.current;
     const { canvas, tutorCanvas } = currentBoard;
     if (!canvas || !tutorCanvas) return;
-    const context = canvas.getContext("2d");
+    const learnerContext = canvas.getContext("2d");
     const tutorContext = tutorCanvas.getContext("2d");
-    if (!context || !tutorContext) return;
+    if (!learnerContext || !tutorContext) return;
 
     const paintEdit = (edit: Stroke | TutorDrawing) => {
       if ("tool" in edit) {
-        paintStroke(context, edit.tool, edit.points);
+        paintStroke(learnerContext, edit.tool, edit.points);
       } else {
-        paintDrawing(context, edit, "learner");
-        paintDrawing(tutorContext, edit, "tutor");
+        paintTutorDrawing(learnerContext, tutorContext, edit);
       }
     };
     currentBoard.draw = (drawing) => {
@@ -76,7 +75,7 @@ export default function Whiteboard() {
       const bounds = canvas.getBoundingClientRect();
       canvas.width = Math.round(bounds.width * ratio);
       canvas.height = Math.round(bounds.height * ratio);
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      learnerContext.setTransform(ratio, 0, 0, ratio, 0, 0);
       tutorCanvas.width = canvas.width;
       tutorCanvas.height = canvas.height;
       tutorContext.setTransform(ratio, 0, 0, ratio, 0, 0);
