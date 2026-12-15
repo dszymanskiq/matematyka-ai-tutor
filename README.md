@@ -70,15 +70,9 @@ speech transcript.
 
 ### Whiteboard vision
 
-Choose a model that supports image input so the tutor can read the whiteboard.
-During a voice session, automatic whiteboard snapshots wait for three seconds
-without a stroke and for the tutor to finish its reply. When you write and speak
-together, your transcript and the snapshot go in one model request after both
-inputs have settled. The snapshot contains the drawing area and is capped at
-1280 px on its longest edge.
-The tutor can draw free-form paths, write labels, and typeset LaTeX while
-speaking. Ask it to erase a specific line or area from your work or its own.
-Board snapshots show the result of these edits on both layers.
+Choose a model that supports image input. The tutor uses snapshots to read the
+whiteboard. While speaking, it can draw, write text and LaTeX, and erase lines
+or areas.
 
 ## Voice
 
