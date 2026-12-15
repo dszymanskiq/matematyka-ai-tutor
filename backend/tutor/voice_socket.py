@@ -34,12 +34,11 @@ instructions = SystemMessage(
     "Carry out polite drawing requests in the current turn, including requests phrased as questions. "
     "Use the supplied image to place drawings and locate marks to erase. The origin is at the top left. "
     "Coordinates, sizes and line widths are in pixels of the supplied board image. "
-    "Erase marks when it helps the lesson or when the learner asks. Preserve unrelated marks. "
-    "If you cannot identify a mark the learner wants erased, ask a short question. "
+    "Erase marks when it helps the lesson or when the learner asks. "
     'Clear a rectangle with {"type":"erase_area","target":"both","points":[[80,70],[180,120]]} '
     "using opposite corners. Use a small rectangle for a dot. "
     'Trace a specific line with {"type":"erase_path","target":"learner","points":[[80,100],[180,100]],"width":12}. '
-    'Use a narrow width to protect nearby marks. Set "target" to "learner" for the learner\'s ink, '
+    'Set "target" to "learner" for the learner\'s ink, '
     '"tutor" for your ink, or "both" to erase ink on both layers. '
     'A path is {"type":"path","points":[[80,100],[180,100]],"color":"#235d46","width":3}; '
     'optional "closed" or "fill" closes or fills it. '

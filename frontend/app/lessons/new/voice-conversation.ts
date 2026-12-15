@@ -78,13 +78,15 @@ export async function connectVoice(
   let started = false;
   let sentBoard = board.reviewed;
   let attachedSnapshot: BoardImage | undefined;
+  let tutorResponding = false;
+  let pendingDrawing: Promise<void> | undefined;
   let scheduledInput = 0;
   let boardTimer: number | undefined;
 
   const playback = createVoicePlayback(
     context,
     () => events.phase("speaking"),
-    () => events.phase("listening"),
+    () => void finishReply(),
   );
   const url = new URL("/tutor/voice", window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -163,7 +165,7 @@ export async function connectVoice(
         history.push({ role: "assistant", content: event.reply });
         events.caption(event.reply);
         if (event.actions?.length && snapshot) {
-          void drawReply(event.turn, snapshot.frame, event.actions);
+          pendingDrawing = drawReply(event.turn, snapshot.frame, event.actions);
         }
         if (event.drawing_error) events.error(event.drawing_error);
         else if (!replyRate) events.error("The tutor's voice is unavailable.");
@@ -176,7 +178,7 @@ export async function connectVoice(
         replyRate = null;
         playback.stop();
         events.error(event.message);
-        events.phase("listening");
+        void finishReply();
         break;
       case "done":
         replyRate = null;
@@ -216,6 +218,8 @@ export async function connectVoice(
   function startTurn(recordAudio: boolean) {
     turn += 1;
     attachedSnapshot = undefined;
+    tutorResponding = false;
+    pendingDrawing = undefined;
     replyRate = null;
     playback.stop();
     events.caption("");
@@ -225,20 +229,22 @@ export async function connectVoice(
     );
   }
 
+  async function finishReply() {
+    const replyTurn = turn;
+    events.phase("listening");
+    await pendingDrawing;
+    if (signal.aborted || replyTurn !== turn) return;
+    pendingDrawing = undefined;
+    tutorResponding = false;
+    scheduleTurn();
+  }
+
   async function drawReply(
     replyTurn: number,
     frame: BoardFrame,
     actions: DrawingAction[],
   ) {
-    const isCurrent = () =>
-      !signal.aborted &&
-      replyTurn === turn &&
-      !board.drawing &&
-      frame.revision === board.revision &&
-      frame.viewWidth === board.canvas?.clientWidth &&
-      frame.viewHeight === board.canvas.clientHeight;
-
-    if (!isCurrent()) return;
+    const isCurrent = () => !signal.aborted && replyTurn === turn;
     try {
       const drawing = await prepareDrawing(frame, actions);
       if (!isCurrent() || !board.draw) return;
@@ -262,6 +268,7 @@ export async function connectVoice(
     if (signal.aborted || socket.readyState !== WebSocket.OPEN) return;
     speech = "idle";
     attachedSnapshot = image;
+    tutorResponding = true;
     events.phase("thinking");
     socket.send(
       JSON.stringify({
@@ -326,7 +333,7 @@ export async function connectVoice(
     const previous = spoken ? board.reviewed : sentBoard;
     const revision = board.revision;
     const changed = revision > previous.revision;
-    if (!spoken && !changed) return;
+    if (!spoken && (tutorResponding || !changed)) return;
     const readyAt = Math.max(
       changed ? board.lastStrokeAt + boardIdleMs : 0,
       speechConfirmationDeadline,

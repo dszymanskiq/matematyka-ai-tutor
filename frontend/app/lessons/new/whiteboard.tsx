@@ -38,7 +38,7 @@ export default function Whiteboard() {
   const active = useRef<{
     pointerId: number;
     tool: Tool;
-    points: Point[] | null;
+    stroke: Stroke | null;
   } | null>(null);
   const [tool, setTool] = useState<Tool>("pen");
   const [cursorReady, setCursorReady] = useState(false);
@@ -108,11 +108,11 @@ export default function Whiteboard() {
     if (!point) return;
 
     if (event.pointerType !== "touch") setCursorReady(true);
-    const points = [point];
+    const stroke = { tool, points: [point] };
     canvas.setPointerCapture(event.pointerId);
-    active.current = { pointerId: event.pointerId, tool, points };
-    edits.current.push({ tool, points });
-    paintStroke(context, tool, points);
+    active.current = { pointerId: event.pointerId, tool, stroke };
+    edits.current.push(stroke);
+    paintStroke(context, tool, stroke.points);
     board.current.drawing = true;
     board.current.onChange?.();
   }
@@ -140,22 +140,29 @@ export default function Whiteboard() {
     for (const sample of samples?.length ? samples : [event.nativeEvent]) {
       const next = boardPoint(sample, bounds);
       if (!next) {
-        current.points = null;
+        current.stroke = null;
         continue;
       }
 
-      const points = current.points;
-      if (!points) {
-        current.points = [next];
-        edits.current.push({ tool, points: current.points });
-        paintStroke(context, tool, current.points);
+      const stroke = current.stroke;
+      if (!stroke) {
+        current.stroke = { tool, points: [next] };
+        edits.current.push(current.stroke);
+        paintStroke(context, tool, current.stroke.points);
         continue;
       }
 
-      const previous = points[points.length - 1];
+      const previous = stroke.points[stroke.points.length - 1];
       if (next.x === previous.x && next.y === previous.y) continue;
-      paintStroke(context, tool, [previous, next]);
-      points.push(next);
+      const segment = [previous, next];
+      paintStroke(context, tool, segment);
+      // Record the rest of the stroke after any tutor edit that arrived mid-stroke.
+      if (edits.current.at(-1) === stroke) {
+        stroke.points.push(next);
+      } else {
+        current.stroke = { tool, points: segment };
+        edits.current.push(current.stroke);
+      }
     }
   }
 
