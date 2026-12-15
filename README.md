@@ -65,8 +65,8 @@ and uses the provider default for other OpenAI-compatible endpoints. Use `none`
 to request that reasoning be disabled explicitly.
 
 Lessons save the full transcript. The tutor estimates history size at four
-characters per token. The default `TUTOR_HISTORY_TOKEN_LIMIT` of 4,096 triggers
-compaction at 16,384 characters of history text. The tutor summarizes the oldest
+characters per token. The default `TUTOR_HISTORY_TOKEN_LIMIT` of 25,000 triggers
+compaction at 100,000 characters of history text. The tutor summarizes the oldest
 half by length, ending at a turn boundary, in the background. Recent messages
 are sent verbatim, and the same summary is reused until the next compaction.
 

@@ -105,7 +105,7 @@ tutor = chat_model()
 
 
 def history_compactor(model: ChatOpenAI | ChatOllama) -> HistoryCompactor:
-    limit = int(os.environ.get("TUTOR_HISTORY_TOKEN_LIMIT", "").strip() or "4096")
+    limit = int(os.environ.get("TUTOR_HISTORY_TOKEN_LIMIT", "").strip() or "25000")
     if limit < 1:
         raise RuntimeError("TUTOR_HISTORY_TOKEN_LIMIT must be a positive integer.")
     if isinstance(model, ChatOllama):
