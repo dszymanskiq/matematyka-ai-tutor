@@ -132,8 +132,7 @@ async def stream_reply(
         speech = asyncio.create_task(speak_sentences(socket, voice, sentences))
 
     response = ""
-    pending = ""
-    spoken_chars = 0
+    queued_chars = 0
     say_closed = False
     finish_reason = None
     try:
@@ -153,15 +152,13 @@ async def stream_reply(
                     return
                 if speech is not None and not say_closed:
                     say, say_closed = streamed_say(response)
-                    pending += say[spoken_chars:]
-                    spoken_chars = len(say)
-                    while boundary := sentence_end.search(pending):
+                    say = say.lstrip()
+                    for boundary in sentence_end.finditer(say, queued_chars):
                         end = boundary.end()
-                        sentences.put_nowait(pending[:end].strip())
-                        pending = pending[end:]
-                    if say_closed and pending.strip():
-                        sentences.put_nowait(pending.strip())
-                        pending = ""
+                        sentences.put_nowait(say[queued_chars:end].strip())
+                        queued_chars = end
+                    if say_closed and (remaining := say[queued_chars:].strip()):
+                        sentences.put_nowait(remaining)
 
         drawing_error = None
         try:
@@ -194,9 +191,8 @@ async def stream_reply(
             "drawing_error": drawing_error,
         })
         if speech is not None:
-            pending += reply.say[spoken_chars:]
-            if pending.strip():
-                sentences.put_nowait(pending.strip())
+            if not say_closed and (remaining := reply.say[queued_chars:].strip()):
+                sentences.put_nowait(remaining)
             sentences.put_nowait(None)
             if not await speech:
                 await send_error(socket, turn, "The tutor's voice is unavailable.")
