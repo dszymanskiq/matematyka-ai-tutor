@@ -22,22 +22,19 @@ export async function renderLatex(value: string, size: number, color: string) {
   const formula = await mathDocument.convertPromise(value, { display: false });
   const [svg] = adaptor.tags(formula, "svg");
   if (!svg) throw new Error("Could not render the formula.");
-  const [, , width, height] = adaptor
-    .getAttribute(svg, "viewBox")
+  const viewBox: string = adaptor.getAttribute(svg, "viewBox");
+  const [width, height] = viewBox
+    .trim()
     .split(/\s+/)
-    .map(Number);
-  const pixelWidth = Math.ceil((width * size) / 1000);
-  const pixelHeight = Math.ceil((height * size) / 1000);
-  if (!(
-    pixelWidth > 0 &&
-    pixelWidth <= 2048 &&
-    pixelHeight > 0 &&
-    pixelHeight <= 2048
-  )) {
+    .slice(2, 4)
+    .map((dimension) => Math.ceil((Number(dimension) * size) / 1000));
+  if (
+    ![width, height].every((dimension) => dimension > 0 && dimension <= 2048)
+  ) {
     throw new Error("The formula is too large to draw.");
   }
-  adaptor.setAttribute(svg, "width", pixelWidth);
-  adaptor.setAttribute(svg, "height", pixelHeight);
+  adaptor.setAttribute(svg, "width", width);
+  adaptor.setAttribute(svg, "height", height);
   adaptor.setStyle(svg, "color", color);
 
   const url = URL.createObjectURL(
