@@ -76,7 +76,11 @@ or areas.
 
 ## Voice
 
-Docker installs Vosk Small PL for speech recognition. For Polish playback,
+Docker downloads a [Q4 build of NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF)
+(CC BY 4.0, about 399 MiB) for local CPU speech recognition in Polish and other
+supported languages.
+
+For Polish playback,
 accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
 (CC BY-NC 4.0) and create a [Hugging Face read token](https://huggingface.co/settings/tokens).
 Run the one-time setup and paste the token when prompted.
@@ -90,7 +94,8 @@ Docker downloads the model to `PHONON_MODEL_DIR`, which defaults to
 If the tutor is already running, run `docker compose restart tutor` to load
 the downloaded model.
 
-The browser detects speech and streams it to Vosk for local transcription.
+The browser detects speech and streams audio to the tutor. Parakeet transcribes
+each speaking turn once the learner pauses.
 Phonon synthesizes each completed sentence locally as the model writes the rest
 of the reply.
 

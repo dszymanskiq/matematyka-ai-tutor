@@ -12,8 +12,9 @@ from langchain_core.language_models import BaseChatModel
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 from pydantic import StringConstraints, TypeAdapter, ValidationError
+from starlette.concurrency import run_in_threadpool
 
-from speech import load_recognizer, load_voice
+from speech import ParakeetRecognizer, load_voice
 from voice_socket import voice_conversation
 
 logger = logging.getLogger(__name__)
@@ -105,16 +106,20 @@ tutor = chat_model()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.recognizer = load_recognizer(os.environ["VOSK_MODEL_PATH"])
-    model_path = Path(os.environ.get("PHONON_MODEL_PATH", "/models/phonon"))
-    app.state.voice = None
-    app.state.voice_lock = asyncio.Lock()
-    if (model_path / "config.json").is_file():
-        try:
-            app.state.voice = load_voice(model_path)
-        except (OSError, RuntimeError, ValueError):
-            logger.exception("Could not load the local Phonon voice.")
-    yield
+    recognizer = ParakeetRecognizer(os.environ["PARAKEET_MODEL_PATH"])
+    app.state.recognizer = recognizer
+    try:
+        model_path = Path(os.environ.get("PHONON_MODEL_PATH", "/models/phonon"))
+        app.state.voice = None
+        app.state.voice_lock = asyncio.Lock()
+        if (model_path / "config.json").is_file():
+            try:
+                app.state.voice = load_voice(model_path)
+            except (OSError, RuntimeError, ValueError):
+                logger.exception("Could not load the local Phonon voice.")
+        yield
+    finally:
+        await run_in_threadpool(recognizer.close)
 
 
 app = FastAPI(title="AI Tutor", lifespan=lifespan)
