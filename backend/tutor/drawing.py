@@ -3,7 +3,7 @@ import re
 from math import hypot
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, ValidationError
 
 max_board_edge = 1280
 # A stroke can reach the whole board once its radius covers the board diagonal.
@@ -97,3 +97,13 @@ def parse_reply(response: str) -> TutorReply:
     if response.startswith("```") and response.endswith("```"):
         response = response[3:-3].partition("\n")[2]
     return TutorReply.model_validate_json(response)
+
+
+def recover_spoken_reply(response: str) -> TutorReply | None:
+    say, complete = streamed_say(response)
+    if not complete:
+        return None
+    try:
+        return TutorReply(say=say, actions=[])
+    except ValidationError:
+        return None

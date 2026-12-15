@@ -3,7 +3,7 @@ import base64
 import logging
 import os
 import re
-from contextlib import aclosing, suppress
+from contextlib import aclosing
 from typing import Annotated, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -16,7 +16,7 @@ from ptts import TTS
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from drawing import BoardSize, TutorReply, max_board_edge, parse_reply, streamed_say
+from drawing import BoardSize, max_board_edge, parse_reply, recover_spoken_reply, streamed_say
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
 
 logger = logging.getLogger(__name__)
@@ -168,11 +168,7 @@ async def stream_reply(
                 "Invalid tutor reply in turn %s (%s, %s characters, finish=%s).",
                 turn, error.errors(include_input=False)[0]["type"], len(response), finish_reason,
             )
-            say, complete = streamed_say(response)
-            reply = None
-            if complete:
-                with suppress(ValidationError):
-                    reply = TutorReply(say=say, actions=[])
+            reply = recover_spoken_reply(response)
             if reply is None:
                 message = (
                     "The tutor reached its token limit. Try a simpler request."

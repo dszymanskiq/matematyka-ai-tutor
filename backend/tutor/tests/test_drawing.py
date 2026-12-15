@@ -3,7 +3,7 @@ import unittest
 
 from pydantic import TypeAdapter, ValidationError
 
-from drawing import BoardSize, parse_reply, streamed_say
+from drawing import BoardSize, TutorReply, parse_reply, recover_spoken_reply, streamed_say
 
 
 class DrawingReplyTest(unittest.TestCase):
@@ -92,3 +92,15 @@ class DrawingReplyTest(unittest.TestCase):
         ):
             with self.assertRaises(ValidationError):
                 parse_reply(response)
+
+    def test_only_complete_valid_speech_can_be_recovered(self):
+        self.assertEqual(
+            recover_spoken_reply('{"say":" Here is the line. ","actions":['),
+            TutorReply(say="Here is the line.", actions=[]),
+        )
+        for response in (
+            '{"say":"Here is the',
+            '{"say":"   ","actions":[',
+            '{"say":' + json.dumps("x" * 2001) + ',"actions":[',
+        ):
+            self.assertIsNone(recover_spoken_reply(response))
