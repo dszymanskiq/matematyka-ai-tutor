@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from httpx import HTTPError
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import Runnable
 from ollama import ResponseError
 from openai import OpenAIError
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
@@ -56,9 +56,12 @@ def summary_message(compact: HistoryCompact) -> HumanMessage:
 
 
 class HistoryCompactor:
-    def __init__(self, path: Path, token_limit: int):
+    def __init__(
+        self, path: Path, token_limit: int, summarizer: Runnable[list[BaseMessage], BaseMessage],
+    ):
         self.tokenizer = Tokenizer.from_file(str(path))
         self.token_limit = token_limit
+        self.summarizer = summarizer
 
     def _count(self, text: str) -> int:
         return len(self.tokenizer.encode(text, add_special_tokens=False).ids)
@@ -74,21 +77,18 @@ class HistoryCompactor:
 
     async def summarize(
         self,
-        tutor: BaseChatModel,
         compact: HistoryCompact | None,
-        history: list[LessonMessage],
-        cut: int,
+        older: list[LessonMessage],
     ) -> HistoryCompact | None:
-
         messages: list[BaseMessage] = [summary_instructions]
         if compact is not None:
             messages.append(summary_message(compact))
         messages.append(HumanMessage(json.dumps(
-            [message.model_dump() for message in history[:cut]], ensure_ascii=False,
+            [message.model_dump() for message in older], ensure_ascii=False,
         )))
         try:
             async with asyncio.timeout(30):
-                response = await tutor.ainvoke(messages)
+                response = await self.summarizer.ainvoke(messages)
             if (
                 response.response_metadata.get("finish_reason") == "length"
                 or response.response_metadata.get("done_reason") == "length"
@@ -99,10 +99,12 @@ class HistoryCompactor:
             logger.warning("Could not compact lesson history (%s).", type(error).__name__)
             return None
 
-        source_text = "\n".join(message.content for message in history[:cut])
+        source_text = "\n".join(message.content for message in older)
         if compact is not None:
             source_text = compact.summary + "\n" + source_text
         source = await run_in_threadpool(self._count, source_text)
         if await run_in_threadpool(self._count, summary) > min(summary_token_limit, source - 1):
             return None
-        return HistoryCompact(through=(compact.through if compact else 0) + cut, summary=summary)
+        return HistoryCompact(
+            through=(compact.through if compact else 0) + len(older), summary=summary,
+        )

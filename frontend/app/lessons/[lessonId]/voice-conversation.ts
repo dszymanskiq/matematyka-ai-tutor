@@ -308,7 +308,7 @@ export async function connectVoice(
   }
 
   async function finishBoardTurn(input: number) {
-    if (signal.aborted || input !== scheduledInput || !board.canvas) return;
+    if (signal.aborted || input !== scheduledInput || !board.viewport) return;
     const spoken = speech === "pending";
     const image = await captureBoard(
       board,

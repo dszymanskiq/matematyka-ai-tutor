@@ -36,8 +36,8 @@ class HistoryTests(unittest.IsolatedAsyncioTestCase):
             load_tokenizer.return_value.encode.side_effect = (
                 lambda text, **options: SimpleNamespace(ids=text.split())
             )
-            compactor = HistoryCompactor(Path("tokenizer.json"), 20)
-        result = await compactor.summarize(tutor, compact, history, cut=3)
+            compactor = HistoryCompactor(Path("tokenizer.json"), 20, tutor)
+        result = await compactor.summarize(compact, history[:3])
         self.assertEqual(result, HistoryCompact(through=13, summary="We simplified a fraction."))
         messages = tutor.ainvoke.call_args.args[0]
         self.assertIn(compact.summary, messages[1].text)

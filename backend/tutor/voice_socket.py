@@ -314,7 +314,7 @@ async def voice_conversation(
                 return
             through = command.compact.through if command.compact else 0
             next_compaction_attempt = through + len(command.history) + cut
-            result = await compactor.summarize(tutor, command.compact, command.history, cut)
+            result = await compactor.summarize(command.compact, command.history[:cut])
             if result is not None:
                 last_compaction = result.through
                 next_compaction_attempt = 0
@@ -325,15 +325,16 @@ async def voice_conversation(
 
         async def respond(command: VoiceCommand, recording: SpeechRecognition | None) -> None:
             nonlocal compaction
-            if await reply_to_turn(socket, api_client, tutor, command, recording):
-                through = command.compact.through if command.compact else 0
-                if (
-                    compactor is not None
-                    and through >= last_compaction
-                    and through + len(command.history) >= next_compaction_attempt
-                    and (compaction is None or compaction.done())
-                ):
-                    compaction = asyncio.create_task(compact_history(command))
+            replied = await reply_to_turn(socket, api_client, tutor, command, recording)
+            through = command.compact.through if command.compact else 0
+            if (
+                replied
+                and compactor is not None
+                and (compaction is None or compaction.done())
+                and through >= last_compaction
+                and through + len(command.history) >= next_compaction_attempt
+            ):
+                compaction = asyncio.create_task(compact_history(command))
 
         try:
             while True:

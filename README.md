@@ -73,8 +73,8 @@ compaction. Text tokens exclude board images and provider-specific formatting.
 
 Docker includes the tokenizer for DeepSeek V4.1 Flash 1214. For another model,
 mount its `tokenizer.json` into the tutor container and set
-`TUTOR_TOKENIZER_PATH` to its path. Without a matching tokenizer, the tutor sends
-the full transcript.
+`TUTOR_TOKENIZER_PATH` to its path. A matching tokenizer is required for new
+compactions. Saved summaries remain available when you resume a lesson.
 
 ### Whiteboard vision
 

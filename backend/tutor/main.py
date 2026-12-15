@@ -8,13 +8,12 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket
-from langchain_core.language_models import BaseChatModel
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 from pydantic import StringConstraints, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from history import HistoryCompactor
+from history import HistoryCompactor, summary_token_limit
 from speech import ParakeetRecognizer, load_voice
 from voice_socket import voice_conversation
 
@@ -30,7 +29,7 @@ def openrouter_providers() -> list[str]:
         raise RuntimeError("TUTOR_OPENROUTER_PROVIDERS must be a JSON array of provider slugs.") from None
 
 
-def chat_model() -> BaseChatModel:
+def chat_model() -> ChatOpenAI | ChatOllama:
     provider = os.environ.get("TUTOR_PROVIDER", "").strip()
     base_url = os.environ.get("TUTOR_OPENAI_BASE_URL", "").strip()
     model = os.environ.get("TUTOR_MODEL", "").strip()
@@ -105,21 +104,28 @@ def chat_model() -> BaseChatModel:
 tutor = chat_model()
 
 
-def history_compactor() -> HistoryCompactor | None:
+def history_compactor(model: ChatOpenAI | ChatOllama) -> HistoryCompactor | None:
     tokenizer_path = os.environ.get("TUTOR_TOKENIZER_PATH", "").strip()
     if not tokenizer_path:
-        model = os.environ.get("TUTOR_MODEL", "").strip()
         bundled = Path("/models/deepseek-v4.1-flash-1214-tokenizer.json")
-        if model != "deepseek/deepseek-v4.1-flash-1214" or not bundled.is_file():
+        if (
+            not isinstance(model, ChatOpenAI)
+            or model.model_name != "deepseek/deepseek-v4.1-flash-1214"
+            or not bundled.is_file()
+        ):
             return None
         tokenizer_path = str(bundled)
     limit = int(os.environ.get("TUTOR_HISTORY_TOKEN_LIMIT", "").strip() or "4096")
     if limit < 1:
         raise RuntimeError("TUTOR_HISTORY_TOKEN_LIMIT must be a positive integer.")
-    return HistoryCompactor(Path(tokenizer_path), limit)
+    if isinstance(model, ChatOllama):
+        options = {"num_predict": min(model.num_predict or summary_token_limit, summary_token_limit)}
+    else:
+        options = {"max_tokens": min(model.max_tokens or summary_token_limit, summary_token_limit)}
+    return HistoryCompactor(Path(tokenizer_path), limit, model.model_copy(update=options))
 
 
-compactor = history_compactor()
+compactor = history_compactor(tutor)
 
 
 @asynccontextmanager

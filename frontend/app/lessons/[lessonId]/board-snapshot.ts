@@ -1,18 +1,18 @@
-import type { BoardFrame, TutorDrawing } from "./tutor-drawing";
+import { paintStroke, type Stroke } from "./drawing";
+import {
+  paintTutorDrawing,
+  type BoardFrame,
+  type TutorDrawing,
+} from "./tutor-drawing";
 
 export type BoardRevision = { revision: number; fingerprint: string | null };
 export type BoardSize = { width: number; height: number };
 export type BoardViewport = { top: number; height: number };
 
 export type LessonBoard = {
-  canvas: HTMLCanvasElement | null;
-  tutorCanvas: HTMLCanvasElement | null;
   size: BoardSize | null;
   viewport: BoardViewport | null;
-  paint?: (
-    learner: CanvasRenderingContext2D,
-    tutor: CanvasRenderingContext2D,
-  ) => void;
+  edits: (Stroke | TutorDrawing)[];
   draw?: (drawing: TutorDrawing) => void;
   drawing: boolean;
   revision: number;
@@ -30,7 +30,7 @@ export type BoardImage = {
   frame: BoardFrame;
 };
 
-export function snapshotRegion(
+function snapshotRegion(
   boardHeight: number,
   { top, height }: BoardViewport,
 ): BoardViewport {
@@ -41,12 +41,58 @@ export function snapshotRegion(
   return { top: start, height: bottom - start };
 }
 
+export function prepareBoardLayer(
+  context: CanvasRenderingContext2D,
+  pixels: BoardSize,
+  boardWidth: number,
+  { top, height }: BoardViewport,
+) {
+  const { canvas } = context;
+  if (canvas.width !== pixels.width || canvas.height !== pixels.height) {
+    canvas.width = pixels.width;
+    canvas.height = pixels.height;
+  } else {
+    context.resetTransform();
+    context.clearRect(0, 0, pixels.width, pixels.height);
+  }
+
+  const scaleY = pixels.height / height;
+  context.setTransform(
+    pixels.width / boardWidth,
+    0,
+    0,
+    scaleY,
+    0,
+    -top * scaleY,
+  );
+}
+
+export function paintBoardEdits(
+  learner: CanvasRenderingContext2D,
+  tutor: CanvasRenderingContext2D,
+  edits: LessonBoard["edits"],
+) {
+  for (const edit of edits) {
+    if ("tool" in edit) paintStroke(learner, edit.tool, edit.points);
+    else paintTutorDrawing(learner, tutor, edit);
+  }
+}
+
+function pixelsOf(context: CanvasRenderingContext2D) {
+  const { width, height } = context.canvas;
+  return new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
+}
+
+function png(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+}
+
 export async function captureBoard(
   board: LessonBoard,
   previousFingerprint?: string | null,
 ): Promise<BoardImage | null> {
-  const { size, viewport, paint } = board;
-  if (!size || !viewport || !paint) return null;
+  const { size, viewport } = board;
+  if (!size || !viewport) return null;
 
   const region = snapshotRegion(size.height, viewport);
   const learner = document.createElement("canvas");
@@ -64,54 +110,34 @@ export async function captureBoard(
     viewHeight: region.height,
     viewTop: region.top,
   };
-  for (const context of [learnerContext, tutorContext]) {
-    context.canvas.width = frame.width;
-    context.canvas.height = frame.height;
-    const scaleY = frame.height / region.height;
-    context.setTransform(
-      frame.width / size.width,
-      0,
-      0,
-      scaleY,
-      0,
-      -region.top * scaleY,
-    );
-  }
-  paint(learnerContext, tutorContext);
+  prepareBoardLayer(learnerContext, frame, size.width, region);
+  prepareBoardLayer(tutorContext, frame, size.width, region);
+  paintBoardEdits(learnerContext, tutorContext, board.edits);
 
   // Only learner ink can trigger an automatic board-only turn.
   let fingerprint = "";
-  const pixels = learnerContext.getImageData(
-    0,
-    0,
-    frame.width,
-    frame.height,
-  ).data;
-  if (new Uint32Array(pixels.buffer).some((pixel) => pixel !== 0)) {
-    const digest = await crypto.subtle.digest("SHA-256", pixels);
-    fingerprint = `${frame.viewTop}:${frame.width}:${new Uint8Array(digest).join(",")}`;
+  const pixels = pixelsOf(learnerContext);
+  if (pixels.some((pixel) => pixel !== 0)) {
+    const digest = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", pixels),
+    );
+    fingerprint = `${frame.viewTop}:${frame.width}:${digest.join(",")}`;
   }
-  if (fingerprint === previousFingerprint)
+  if (
+    fingerprint === previousFingerprint ||
+    (previousFingerprint === undefined &&
+      !fingerprint &&
+      pixelsOf(tutorContext).every((pixel) => pixel === 0))
+  ) {
     return { fingerprint, dataUrl: null, frame };
+  }
 
   learnerContext.resetTransform();
   learnerContext.drawImage(tutor, 0, 0);
-  if (!fingerprint) {
-    const combined = learnerContext.getImageData(
-      0,
-      0,
-      frame.width,
-      frame.height,
-    );
-    if (new Uint32Array(combined.data.buffer).every((pixel) => pixel === 0))
-      return { fingerprint, dataUrl: null, frame };
-  }
   learnerContext.globalCompositeOperation = "destination-over";
   learnerContext.fillStyle = "#fff";
   learnerContext.fillRect(0, 0, frame.width, frame.height);
 
-  const png = (canvas: HTMLCanvasElement) =>
-    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   let blob = await png(learner);
   if (blob && blob.size > maxBytes) {
     const smaller = document.createElement("canvas");
