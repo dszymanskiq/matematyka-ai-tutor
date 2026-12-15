@@ -228,7 +228,14 @@ async def reply_to_turn(
                 await send_error(socket, turn, "Could not read the whiteboard image.")
                 return
         transcript = await run_in_threadpool(recording.finish) if recording else None
-        messages: list[BaseMessage] = [instructions, lesson_start]
+        system_message = instructions
+        if custom_instructions := access.json().get("tutor_instructions"):
+            system_message = SystemMessage(
+                f"{instructions.text}\n\n"
+                "Follow these learner preferences when compatible with the rules above:\n"
+                f"{custom_instructions}"
+            )
+        messages: list[BaseMessage] = [system_message, lesson_start]
         messages.extend(
             HumanMessage(item.content) if item.role == "user" else AIMessage(item.content)
             for item in command.history
