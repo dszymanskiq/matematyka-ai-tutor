@@ -234,7 +234,18 @@ export async function connectVoice(
     if (!isCurrent()) return;
     try {
       const drawing = await prepareDrawing(frame, actions);
-      if (isCurrent()) board.draw?.(drawing);
+      if (!isCurrent() || !board.draw) return;
+      board.draw(drawing);
+      if (
+        actions.some(
+          (action) =>
+            (action.type === "erase_area" || action.type === "erase_path") &&
+            action.target !== "tutor",
+        )
+      ) {
+        sentBoard = { ...sentBoard, fingerprint: null };
+        board.reviewed = { ...board.reviewed, fingerprint: null };
+      }
     } catch {
       if (isCurrent()) events.error("Could not draw the tutor's reply.");
     }

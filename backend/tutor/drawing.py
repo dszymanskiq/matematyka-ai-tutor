@@ -31,7 +31,24 @@ class Label(BaseModel):
     size: Annotated[float, Field(ge=8, le=160, allow_inf_nan=False)] = 24
 
 
-DrawingAction = Annotated[Path | Label, Field(discriminator="type")]
+class EraseArea(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["erase_area"]
+    target: Literal["learner", "tutor", "both"]
+    points: tuple[Point, Point]
+
+
+class ErasePath(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["erase_path"]
+    target: Literal["learner", "tutor", "both"]
+    points: Annotated[list[Point], Field(min_length=1, max_length=256)]
+    width: Annotated[float, Field(ge=1, le=160, allow_inf_nan=False)]
+
+
+DrawingAction = Annotated[Path | Label | EraseArea | ErasePath, Field(discriminator="type")]
 
 
 class TutorReply(BaseModel):
@@ -43,9 +60,13 @@ class TutorReply(BaseModel):
             return []
         width, height = size
         for action in self.actions:
-            points = action.points if isinstance(action, Path) else (action.at,)
+            points = (action.at,) if isinstance(action, Label) else action.points
             if any(x > width or y > height for x, y in points):
                 return []
+            if isinstance(action, EraseArea):
+                (left, top), (right, bottom) = action.points
+                if left >= right or top >= bottom:
+                    return []
         return self.actions
 
 

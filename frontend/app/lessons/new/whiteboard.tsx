@@ -12,7 +12,7 @@ import type { LessonBoard } from "./board-snapshot";
 import { paintStroke, type Point, type Tool } from "./drawing";
 import LessonIcon from "./lesson-icon";
 import styles from "./lesson.module.css";
-import { paintDrawing } from "./tutor-drawing";
+import { paintDrawing, type TutorDrawing } from "./tutor-drawing";
 import VoiceTutor from "./voice-tutor";
 
 type Stroke = { tool: Tool; points: Point[] };
@@ -29,13 +29,12 @@ export default function Whiteboard() {
   const board = useRef<LessonBoard>({
     canvas: null,
     tutorCanvas: null,
-    tutorDrawings: [],
     drawing: false,
     revision: 0,
     reviewed: { revision: 0, fingerprint: "" },
     lastStrokeAt: 0,
   });
-  const strokes = useRef<Stroke[]>([]);
+  const edits = useRef<(Stroke | TutorDrawing)[]>([]);
   const active = useRef<{
     pointerId: number;
     tool: Tool;
@@ -59,9 +58,17 @@ export default function Whiteboard() {
     const tutorContext = tutorCanvas.getContext("2d");
     if (!context || !tutorContext) return;
 
+    const paintEdit = (edit: Stroke | TutorDrawing) => {
+      if ("tool" in edit) {
+        paintStroke(context, edit.tool, edit.points);
+      } else {
+        paintDrawing(context, edit, "learner");
+        paintDrawing(tutorContext, edit, "tutor");
+      }
+    };
     currentBoard.draw = (drawing) => {
-      paintDrawing(tutorContext, drawing);
-      currentBoard.tutorDrawings.push(drawing);
+      paintEdit(drawing);
+      edits.current.push(drawing);
     };
 
     const resize = () => {
@@ -74,12 +81,7 @@ export default function Whiteboard() {
       tutorCanvas.height = canvas.height;
       tutorContext.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      for (const stroke of strokes.current) {
-        paintStroke(context, stroke.tool, stroke.points);
-      }
-      for (const drawing of currentBoard.tutorDrawings) {
-        paintDrawing(tutorContext, drawing);
-      }
+      for (const edit of edits.current) paintEdit(edit);
     };
 
     const observer = new ResizeObserver(resize);
@@ -109,7 +111,7 @@ export default function Whiteboard() {
     const points = [point];
     canvas.setPointerCapture(event.pointerId);
     active.current = { pointerId: event.pointerId, tool, points };
-    strokes.current.push({ tool, points });
+    edits.current.push({ tool, points });
     paintStroke(context, tool, points);
     board.current.drawing = true;
     board.current.onChange?.();
@@ -145,7 +147,7 @@ export default function Whiteboard() {
       const points = current.points;
       if (!points) {
         current.points = [next];
-        strokes.current.push({ tool, points: current.points });
+        edits.current.push({ tool, points: current.points });
         paintStroke(context, tool, current.points);
         continue;
       }

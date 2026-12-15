@@ -76,8 +76,8 @@ three seconds without a stroke. When you write and speak together, your transcri
 and the snapshot go in one model request after both inputs have settled. The
 snapshot contains the drawing area and is capped at 1280 px on its longest edge.
 The tutor can draw free-form paths, write labels, and typeset LaTeX while
-speaking. Its drawings appear on a separate layer and are included in board
-snapshots, so the tutor can read them on later turns.
+speaking. Ask it to erase a specific line or area from your work or its own.
+Board snapshots show the result of these edits on both layers.
 
 ## Voice
 

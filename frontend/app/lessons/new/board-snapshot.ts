@@ -1,11 +1,10 @@
 import type { BoardFrame, TutorDrawing } from "./tutor-drawing";
 
-export type BoardRevision = { revision: number; fingerprint: string };
+export type BoardRevision = { revision: number; fingerprint: string | null };
 
 export type LessonBoard = {
   canvas: HTMLCanvasElement | null;
   tutorCanvas: HTMLCanvasElement | null;
-  tutorDrawings: TutorDrawing[];
   draw?: (drawing: TutorDrawing) => void;
   drawing: boolean;
   revision: number;
@@ -25,7 +24,7 @@ export type BoardImage = {
 
 export async function captureBoard(
   board: LessonBoard,
-  previousFingerprint?: string,
+  previousFingerprint?: string | null,
 ): Promise<BoardImage | null> {
   const canvas = board.canvas;
   if (!canvas?.width || !canvas.height) return null;
@@ -51,20 +50,23 @@ export async function captureBoard(
 
   const rgba = context.getImageData(0, 0, image.width, image.height).data;
   const pixels = new Uint32Array(rgba.buffer);
+  if (board.tutorCanvas?.width && board.tutorCanvas.height)
+    context.drawImage(board.tutorCanvas, 0, 0, image.width, image.height);
+
   // Only learner ink can trigger an automatic board-only turn.
-  const tutorCanvas = board.tutorDrawings.length && board.tutorCanvas;
-  if (tutorCanvas)
-    context.drawImage(tutorCanvas, 0, 0, image.width, image.height);
   let fingerprint = "";
   if (pixels.some((pixel) => pixel !== 0xffffffff)) {
     const digest = await crypto.subtle.digest("SHA-256", pixels);
     fingerprint = `${image.width}:${new Uint8Array(digest).join(",")}`;
   }
-  if (
-    fingerprint === previousFingerprint ||
-    (previousFingerprint === undefined && !fingerprint && !tutorCanvas)
-  )
+  if (fingerprint === previousFingerprint)
     return { fingerprint, dataUrl: null, frame };
+
+  if (previousFingerprint === undefined && !fingerprint) {
+    const combined = context.getImageData(0, 0, image.width, image.height).data;
+    if (new Uint32Array(combined.buffer).every((pixel) => pixel === 0xffffffff))
+      return { fingerprint, dataUrl: null, frame };
+  }
 
   const blob = await new Promise<Blob | null>((resolve) =>
     image.toBlob(resolve, "image/png"),
