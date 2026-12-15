@@ -55,21 +55,20 @@ function LessonList({
         const date = dateFormat.format(new Date(lesson.created_at));
         return (
           <li key={lesson.id}>
-            <div className={styles.lessonDetails}>
-              <Link
-                href={`/lessons/${lesson.id}`}
-                prefetch={false}
-                onNavigate={prepareLessonAudio}
-              >
-                Lesson {lesson.id}
-              </Link>
+            <Link
+              className={styles.lessonDetails}
+              href={`/lessons/${lesson.id}`}
+              prefetch={false}
+              onNavigate={prepareLessonAudio}
+            >
+              <span>Lesson {lesson.id}</span>
               <time className={homeStyles.hint} dateTime={lesson.created_at}>
                 {date}
               </time>
-            </div>
+            </Link>
             <button
               type="button"
-              className={styles.deleteLesson}
+              className={`${styles.iconButton} ${styles.deleteLesson}`}
               title="Delete lesson"
               aria-label={`Delete lesson ${lesson.id}`}
               onClick={() => onDelete(lesson.id)}
@@ -158,17 +157,6 @@ export default function LessonHistory() {
       {error}
     </p>
   );
-  const deleteAllButton = recent && recent.data.length > 0 && (
-    <button
-      className={`${homeStyles.secondary} ${styles.deleteAll}`}
-      type="button"
-      disabled={busy}
-      onClick={() => deleteLessons()}
-    >
-      Delete all lessons
-    </button>
-  );
-
   return (
     <section
       className={`${homeStyles.card} ${styles.history}`}
@@ -187,17 +175,15 @@ export default function LessonHistory() {
         !error && <p role="status">Loading lessons…</p>
       )}
       {errorMessage}
-      {hasMoreLessons ? (
+      {hasMoreLessons && (
         <button
-          className={homeStyles.secondary}
+          className={`${homeStyles.secondary} ${styles.showMore}`}
           type="button"
           disabled={busy}
           onClick={openHistory}
         >
           Show More
         </button>
-      ) : (
-        deleteAllButton
       )}
       {!recent && error && (
         <button
@@ -221,11 +207,13 @@ export default function LessonHistory() {
           <div className={styles.actions}>
             <h2 id="lesson-history-title">Lesson history</h2>
             <button
-              className={homeStyles.secondary}
+              className={styles.iconButton}
               type="button"
+              aria-label="Close lesson history"
+              title="Close"
               onClick={() => dialog.current?.close()}
             >
-              Close
+              ×
             </button>
           </div>
           {errorMessage}
@@ -264,7 +252,18 @@ export default function LessonHistory() {
                   </button>
                 </nav>
               )}
-              {deleteAllButton}
+              {recent && recent.data.length > 0 && (
+                <div className={styles.dialogFooter}>
+                  <button
+                    className={`${homeStyles.secondary} ${styles.deleteAll}`}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => deleteLessons()}
+                  >
+                    Delete all lessons
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

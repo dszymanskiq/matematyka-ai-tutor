@@ -1,10 +1,14 @@
 .history {
+  gap: 0.9rem;
   margin-top: 1.25rem;
 }
 
 .list {
   margin: 0;
   padding: 0;
+  border: 1px solid #e0e8e1;
+  border-radius: 0.8rem;
+  background: #fbfcfa;
   list-style: none;
 }
 
@@ -17,43 +21,80 @@
 }
 
 .list li + li {
-  border-top: 1px solid #e6eee6;
+  border-top: 1px solid #e0e8e1;
+}
+
+.list li {
+  padding: 0.2rem 0.35rem 0.2rem 0.85rem;
 }
 
 .lessonDetails {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.1rem 0.65rem;
-  padding-block: 0.35rem;
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 0.15rem;
+  padding-block: 0.45rem;
+  color: #214f39;
+  font-size: 0.95rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.lessonDetails:hover span {
+  text-decoration: underline;
+}
+
+.lessonDetails time {
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 .actions {
   flex-wrap: wrap;
 }
 
-.deleteLesson {
+.iconButton {
   display: grid;
-  flex: 0 0 2.75rem;
+  width: 2.75rem;
   min-height: 2.75rem;
+  flex: none;
   place-items: center;
   padding: 0;
   border: 0;
   border-radius: 0.55rem;
   background: transparent;
-  color: #8a3029;
+  color: #496052;
   font: inherit;
-  font-size: 1.25rem;
+  font-size: 1.35rem;
+  line-height: 1;
   cursor: pointer;
 }
 
+.iconButton:hover,
+.showMore:hover {
+  background: #edf3ee;
+}
+
+.showMore {
+  background: #fbfcfa;
+}
+
 .deleteLesson:hover,
+.deleteLesson:focus-visible,
 .deleteAll:hover {
   background: #faefee;
+  color: #8a3029;
+}
+
+.dialogFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.85rem;
+  border-top: 1px solid #e0e8e1;
 }
 
 .deleteAll {
-  justify-self: start;
+  border-color: #ebd5d2;
   color: #8a3029;
 }
 
