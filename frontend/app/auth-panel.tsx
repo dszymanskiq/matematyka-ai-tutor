@@ -5,15 +5,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { csrfToken } from "./csrf-token";
 import styles from "./home.module.css";
 import { prepareLessonAudio } from "./lesson-audio";
+import TutorSettings from "./tutor-settings";
 
 type Account = {
   name: string;
   email: string;
-};
-
-type Credentials = {
-  email: string;
-  password: string;
+  tutor_instructions: string | null;
 };
 
 const jsonHeaders = { Accept: "application/json" };
@@ -35,20 +32,21 @@ async function readAccount(signal?: AbortSignal): Promise<Account | null> {
   return response.json();
 }
 
-async function postSession(
-  path: "/api/login" | "/api/logout",
-  credentials?: Credentials,
+async function sendWithCsrf(
+  path: string,
+  method: "POST" | "PATCH",
+  body?: Record<string, string>,
 ) {
   const csrf = await csrfToken();
 
   return fetch(path, {
-    method: "POST",
+    method,
     headers: {
       ...jsonHeaders,
       "Content-Type": "application/json",
       "X-XSRF-TOKEN": csrf,
     },
-    body: JSON.stringify(credentials),
+    body: JSON.stringify(body),
   });
 }
 
@@ -86,7 +84,10 @@ export default function AuthPanel() {
     setPending(true);
     setError("");
     try {
-      const response = await postSession("/api/login", { email, password });
+      const response = await sendWithCsrf("/api/login", "POST", {
+        email,
+        password,
+      });
       if (!response.ok) {
         setError(signInErrors[response.status] ?? unavailable);
         return;
@@ -106,7 +107,7 @@ export default function AuthPanel() {
     setPending(true);
     setError("");
     try {
-      const response = await postSession("/api/logout");
+      const response = await sendWithCsrf("/api/logout", "POST");
       if (!response.ok && response.status !== 401)
         throw new Error("Could not end the session");
       setAccount(null);
@@ -115,6 +116,17 @@ export default function AuthPanel() {
     } finally {
       setPending(false);
     }
+  }
+
+  async function saveTutorInstructions(instructions: string) {
+    const response = await sendWithCsrf("/api/tutor-settings", "PATCH", {
+      tutor_instructions: instructions,
+    });
+    if (!response.ok) throw new Error("Could not save tutor settings");
+
+    const { tutor_instructions }: Pick<Account, "tutor_instructions"> =
+      await response.json();
+    setAccount((current) => current && { ...current, tutor_instructions });
   }
 
   if (loading) {
@@ -156,6 +168,10 @@ export default function AuthPanel() {
           >
             Start a new lesson
           </Link>
+          <TutorSettings
+            instructions={account.tutor_instructions}
+            onSave={saveTutorInstructions}
+          />
         </>
       ) : (
         <>

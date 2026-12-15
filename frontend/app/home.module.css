@@ -134,7 +134,8 @@
   font-weight: 600;
 }
 
-.form input {
+.form input,
+.form textarea {
   box-sizing: border-box;
   min-width: 0;
   min-height: 2.85rem;
@@ -167,6 +168,55 @@
 
 .primary:hover {
   background: #194733;
+}
+
+.secondary {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #d6e0d7;
+  border-radius: 0.65rem;
+  background: #fff;
+  color: #235d46;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondary:hover {
+  background: #eff3ea;
+}
+
+.settings {
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 2.5rem));
+  max-height: calc(100dvh - 2.5rem);
+  padding: clamp(1.25rem, 5vw, 1.75rem);
+  border: 1px solid #d6e0d7;
+  border-radius: 1.25rem;
+  background: #fff;
+  color: inherit;
+  box-shadow: 0 14px 40px #23433226;
+}
+
+.settings::backdrop {
+  background: #19272059;
+}
+
+.settings textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.hint {
+  color: #496052;
+  font-size: 0.875rem;
+}
+
+.settingsActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .card button:disabled {
