@@ -64,11 +64,17 @@ thinking toggle. A blank value keeps reasoning off for Ollama and OpenRouter
 and uses the provider default for other OpenAI-compatible endpoints. Use `none`
 to request that reasoning be disabled explicitly.
 
-The lesson tab keeps conversation history in memory, and reloading the lesson
-clears it. For each reply, the configured model receives the history and any new
-speech transcript.
+Lessons save the full transcript. The tutor estimates history size at four
+characters per token. The default `TUTOR_HISTORY_TOKEN_LIMIT` of 25,000 triggers
+compaction at 100,000 characters of history text. The tutor summarizes the oldest
+half by length, ending at a turn boundary, in the background. Recent messages
+are sent verbatim, and the same summary is reused until the next compaction.
 
 ### Whiteboard vision
+
+The board grows as you write near the bottom. The tutor sees a full-width crop
+of up to four viewport heights, including the visible area and the work around
+it. Tutor edits use the capture position even if you scroll during the reply.
 
 Choose a model that supports image input. The tutor uses snapshots to read the
 whiteboard. While speaking, it can draw, write text and LaTeX, and erase lines

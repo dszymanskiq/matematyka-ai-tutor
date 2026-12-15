@@ -13,7 +13,7 @@ import type { LessonBoard } from "./board-snapshot";
 import LessonIcon from "./lesson-icon";
 import {
   connectVoice,
-  type LessonMessage,
+  type LessonTranscript,
   type VoicePhase,
 } from "./voice-conversation";
 import styles from "./voice-tutor.module.css";
@@ -33,12 +33,12 @@ const labels: Record<Phase, string> = {
 export default function VoiceTutor({
   children,
   board,
-  history,
+  transcript,
   onProgressChange,
 }: {
   children: ReactNode;
   board: RefObject<LessonBoard>;
-  history: RefObject<LessonMessage[]>;
+  transcript: RefObject<LessonTranscript>;
   onProgressChange: () => void;
 }) {
   const session = useRef<{
@@ -84,7 +84,7 @@ export default function VoiceTutor({
     void connectVoice(
       context,
       controller.signal,
-      history.current,
+      transcript.current,
       board.current,
       {
         phase: setPhase,
@@ -94,7 +94,7 @@ export default function VoiceTutor({
         disconnected: connectionFailed,
       },
     ).catch(connectionFailed);
-  }, [board, history, onProgressChange]);
+  }, [board, transcript, onProgressChange]);
 
   useEffect(() => {
     let mounted = true;

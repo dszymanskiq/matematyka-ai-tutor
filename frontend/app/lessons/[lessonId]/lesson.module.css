@@ -4,15 +4,19 @@
 }
 
 .whiteboard {
-  display: flex;
+  display: grid;
   flex: 1;
-  flex-direction: column;
+  grid-template: "toolbar" auto "board" minmax(0, 1fr) "footer" auto / minmax(
+      0,
+      1fr
+    );
   min-width: 0;
   overflow: hidden;
   background: #fff;
 }
 
 .toolbar {
+  grid-area: toolbar;
   position: relative;
   z-index: 1;
   display: grid;
@@ -103,11 +107,10 @@
 }
 
 .sheet {
-  display: grid;
-  flex: 1;
-  min-height: 0;
-  place-items: center;
-  overflow: hidden;
+  grid-area: board;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   background: #edf3ee;
 }
 
@@ -126,6 +129,37 @@
     24px 24px;
 }
 
+.viewport {
+  position: sticky;
+  top: 0;
+}
+
+.scrollControls {
+  display: flex;
+  grid-area: board;
+  align-self: end;
+  justify-self: end;
+  gap: 0.3rem;
+  margin: 0 1.25rem 1rem 0;
+  z-index: 1;
+}
+
+.scrollControls button {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid #d6e0d7;
+  border-radius: 0.6rem;
+  background: #fbfcfa;
+  color: #214f39;
+  cursor: pointer;
+}
+
+.scrollControls button:hover {
+  background: #e6efe7;
+}
+
 .sheet canvas {
   position: absolute;
   inset: 0;
@@ -141,6 +175,7 @@
 
 .saveStatus {
   display: flex;
+  grid-area: footer;
   justify-content: flex-end;
   align-items: center;
   gap: 0.5rem;

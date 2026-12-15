@@ -13,10 +13,11 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from ollama import ResponseError
 from openai import OpenAIError
 from ptts import TTS
-from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from drawing import BoardSize, max_board_edge, parse_reply, recover_spoken_reply, streamed_say
+from history import HistoryCompact, HistoryCompactor, LessonMessage, summary_message
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
 
 logger = logging.getLogger(__name__)
@@ -48,15 +49,11 @@ board_image_prefix = "data:image/png;base64,"
 max_board_image_bytes = 384 * 1024
 
 
-class LessonMessage(BaseModel):
-    role: Literal["user", "assistant"]
-    content: Annotated[str, StringConstraints(min_length=1)]
-
-
 class VoiceCommand(BaseModel):
     type: Literal["start", "finish", "cancel"]
     turn: Annotated[int, Field(ge=0)]
     history: list[LessonMessage] = Field(default_factory=list)
+    compact: HistoryCompact | None = None
     record_audio: bool = True
     board_image: str | None = Field(
         default=None, max_length=len(board_image_prefix) + 4 * (max_board_image_bytes // 3),
@@ -125,7 +122,7 @@ async def stream_reply(
     messages: list[BaseMessage],
     transcript: str | None,
     board_size: BoardSize | None,
-) -> None:
+) -> bool:
     voice = socket.app.state.voice
     sentences: asyncio.Queue[str | None] = asyncio.Queue()
     speech = None
@@ -151,7 +148,7 @@ async def stream_reply(
                 response += text
                 if len(response) > 32_768:
                     await send_error(socket, turn, "The tutor reply was too long.")
-                    return
+                    return False
                 if speech is not None and not say_closed:
                     say, say_closed = streamed_say(response)
                     say = say.lstrip()
@@ -177,7 +174,7 @@ async def stream_reply(
                     if finish_reason == "length" else "The tutor returned an invalid reply."
                 )
                 await send_error(socket, turn, message)
-                return
+                return False
             drawing_error = (
                 "The tutor reached its token limit before finishing the drawing."
                 if finish_reason == "length" else "Could not draw the tutor's reply."
@@ -197,8 +194,9 @@ async def stream_reply(
             sentences.put_nowait(None)
             if not await speech:
                 await send_error(socket, turn, "The tutor's voice is unavailable.")
-                return
+                return True
         await socket.send_json({"type": "done", "turn": turn})
+        return True
     finally:
         if speech is not None:
             speech.cancel()
@@ -211,16 +209,16 @@ async def reply_to_turn(
     tutor: BaseChatModel,
     command: VoiceCommand,
     recording: SpeechRecognition | None,
-) -> None:
+) -> bool:
     turn = command.turn
     try:
         access = await api_client.get("/api/me")
         if access.status_code in (401, 403):
             await socket.close(code=1008, reason="Your session expired. Go back and sign in again.")
-            return
+            return False
         if access.status_code == 429:
             await send_error(socket, turn, "Too many turns. Try again in a minute.")
-            return
+            return False
         access.raise_for_status()
 
         board_size = command.board_size
@@ -228,7 +226,7 @@ async def reply_to_turn(
             board_size = board_image_size(command.board_image)
             if board_size is None:
                 await send_error(socket, turn, "Could not read the whiteboard image.")
-                return
+                return False
         transcript = await run_in_threadpool(recording.finish) if recording else None
         system_message = instructions
         if custom_instructions := access.json().get("tutor_instructions"):
@@ -237,7 +235,10 @@ async def reply_to_turn(
                 "Follow these learner preferences when compatible with the rules above:\n"
                 f"{custom_instructions}"
             )
-        messages: list[BaseMessage] = [system_message, lesson_start]
+        messages: list[BaseMessage] = [
+            system_message,
+            summary_message(command.compact) if command.compact is not None else lesson_start,
+        ]
         messages.extend(
             HumanMessage(item.content) if item.role == "user" else AIMessage(item.content)
             for item in command.history
@@ -258,7 +259,7 @@ async def reply_to_turn(
             ]))
         elif transcript is not None or board_size is not None:
             messages.append(HumanMessage(text))
-        await stream_reply(socket, tutor, turn, messages, transcript, board_size)
+        return await stream_reply(socket, tutor, turn, messages, transcript, board_size)
     except InvalidRecording as error:
         await send_error(socket, turn, str(error))
     except (ConnectionError, HTTPError, OpenAIError, ResponseError) as error:
@@ -269,9 +270,12 @@ async def reply_to_turn(
             if status == 429 else "The tutor is unavailable. Try again shortly."
         )
         await send_error(socket, turn, message)
+    return False
 
 
-async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
+async def voice_conversation(
+    socket: WebSocket, tutor: BaseChatModel, compactor: HistoryCompactor,
+) -> None:
     origin = socket.headers.get("origin", "")
     browser_host = socket.headers.get("x-forwarded-host") or socket.headers.get("host")
     cookie = socket.headers.get("cookie")
@@ -298,6 +302,38 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
         recording = None
         active_turn = 0
         response = None
+        compaction: asyncio.Task[None] | None = None
+        last_compaction = 0
+        next_compaction_attempt = 0
+
+        async def compact_history(command: VoiceCommand) -> None:
+            nonlocal last_compaction, next_compaction_attempt
+            cut = compactor.cut(command.history)
+            if not cut:
+                return
+            through = command.compact.through if command.compact else 0
+            next_compaction_attempt = through + len(command.history) + cut
+            result = await compactor.summarize(command.compact, command.history[:cut])
+            if result is not None:
+                last_compaction = result.through
+                next_compaction_attempt = 0
+                try:
+                    await socket.send_json({"type": "compact", "compact": result.model_dump()})
+                except (WebSocketDisconnect, RuntimeError):
+                    pass
+
+        async def respond(command: VoiceCommand, recording: SpeechRecognition | None) -> None:
+            nonlocal compaction
+            replied = await reply_to_turn(socket, api_client, tutor, command, recording)
+            through = command.compact.through if command.compact else 0
+            if (
+                replied
+                and (compaction is None or compaction.done())
+                and through >= last_compaction
+                and through + len(command.history) >= next_compaction_attempt
+            ):
+                compaction = asyncio.create_task(compact_history(command))
+
         try:
             while True:
                 message = await socket.receive()
@@ -332,15 +368,19 @@ async def voice_conversation(socket: WebSocket, tutor: BaseChatModel) -> None:
                         if command.type == "start" and command.record_audio else None
                     )
                 elif command.turn == active_turn:
-                    if recording is None and command.board_image is None and (command.turn != 0 or command.history):
+                    if (
+                        recording is None and command.board_image is None
+                        and (command.turn != 0 or command.history or command.compact)
+                    ):
                         await send_error(socket, command.turn, "Speech or a whiteboard image is required.")
                     else:
-                        response = asyncio.create_task(reply_to_turn(socket, api_client, tutor, command, recording))
+                        response = asyncio.create_task(respond(command, recording))
                     recording = None
                     active_turn = None
         except WebSocketDisconnect:
             pass
         finally:
-            if response is not None:
-                response.cancel()
-                await asyncio.gather(response, return_exceptions=True)
+            tasks = [task for task in (response, compaction) if task is not None]
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)

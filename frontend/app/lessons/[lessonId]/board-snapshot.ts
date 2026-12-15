@@ -1,12 +1,18 @@
-import type { BoardFrame, TutorDrawing } from "./tutor-drawing";
+import { paintStroke, type Stroke } from "./drawing";
+import {
+  paintTutorDrawing,
+  type BoardFrame,
+  type TutorDrawing,
+} from "./tutor-drawing";
 
 export type BoardRevision = { revision: number; fingerprint: string | null };
 export type BoardSize = { width: number; height: number };
+export type BoardViewport = { top: number; height: number };
 
 export type LessonBoard = {
-  canvas: HTMLCanvasElement | null;
-  tutorCanvas: HTMLCanvasElement | null;
   size: BoardSize | null;
+  viewport: BoardViewport | null;
+  edits: (Stroke | TutorDrawing)[];
   draw?: (drawing: TutorDrawing) => void;
   drawing: boolean;
   revision: number;
@@ -24,55 +30,128 @@ export type BoardImage = {
   frame: BoardFrame;
 };
 
+function snapshotRegion(
+  boardHeight: number,
+  { top, height }: BoardViewport,
+): BoardViewport {
+  if (boardHeight <= 4 * height) return { top: 0, height: boardHeight };
+  const bottom = Math.min(boardHeight, top + 2 * height);
+  // When there is less room below, use that space above the viewport.
+  const start = Math.max(0, bottom - 4 * height);
+  return { top: start, height: bottom - start };
+}
+
+export function prepareBoardLayer(
+  context: CanvasRenderingContext2D,
+  pixels: BoardSize,
+  boardWidth: number,
+  { top, height }: BoardViewport,
+) {
+  const { canvas } = context;
+  if (canvas.width !== pixels.width || canvas.height !== pixels.height) {
+    canvas.width = pixels.width;
+    canvas.height = pixels.height;
+  } else {
+    context.resetTransform();
+    context.clearRect(0, 0, pixels.width, pixels.height);
+  }
+
+  const scaleY = pixels.height / height;
+  context.setTransform(
+    pixels.width / boardWidth,
+    0,
+    0,
+    scaleY,
+    0,
+    -top * scaleY,
+  );
+}
+
+export function paintBoardEdits(
+  learner: CanvasRenderingContext2D,
+  tutor: CanvasRenderingContext2D,
+  edits: LessonBoard["edits"],
+) {
+  for (const edit of edits) {
+    if ("tool" in edit) paintStroke(learner, edit.tool, edit.points);
+    else paintTutorDrawing(learner, tutor, edit);
+  }
+}
+
+function pixelsOf(context: CanvasRenderingContext2D) {
+  const { width, height } = context.canvas;
+  return new Uint32Array(context.getImageData(0, 0, width, height).data.buffer);
+}
+
+function png(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+}
+
 export async function captureBoard(
   board: LessonBoard,
   previousFingerprint?: string | null,
 ): Promise<BoardImage | null> {
-  const { canvas, size } = board;
-  if (!canvas?.width || !canvas.height || !size) return null;
+  const { size, viewport } = board;
+  if (!size || !viewport) return null;
 
-  const scale = Math.min(1, maxEdge / Math.max(canvas.width, canvas.height));
-  const image = document.createElement("canvas");
-  image.width = Math.max(1, Math.round(canvas.width * scale));
-  image.height = Math.max(1, Math.round(canvas.height * scale));
+  const region = snapshotRegion(size.height, viewport);
+  const learner = document.createElement("canvas");
+  const tutor = document.createElement("canvas");
+  const learnerContext = learner.getContext("2d");
+  const tutorContext = tutor.getContext("2d");
+  if (!learnerContext || !tutorContext) return null;
+
+  const scale = Math.min(1, maxEdge / Math.max(size.width, region.height));
   const frame = {
     revision: board.revision,
-    width: image.width,
-    height: image.height,
+    width: Math.max(1, Math.round(size.width * scale)),
+    height: Math.max(1, Math.round(region.height * scale)),
     viewWidth: size.width,
-    viewHeight: size.height,
+    viewHeight: region.height,
+    viewTop: region.top,
   };
-  const context = image.getContext("2d");
-  if (!context) return null;
-
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, image.width, image.height);
-  context.imageSmoothingQuality = "high";
-  context.drawImage(canvas, 0, 0, image.width, image.height);
-
-  const rgba = context.getImageData(0, 0, image.width, image.height).data;
-  const pixels = new Uint32Array(rgba.buffer);
-  if (board.tutorCanvas?.width && board.tutorCanvas.height)
-    context.drawImage(board.tutorCanvas, 0, 0, image.width, image.height);
+  prepareBoardLayer(learnerContext, frame, size.width, region);
+  prepareBoardLayer(tutorContext, frame, size.width, region);
+  paintBoardEdits(learnerContext, tutorContext, board.edits);
 
   // Only learner ink can trigger an automatic board-only turn.
   let fingerprint = "";
-  if (pixels.some((pixel) => pixel !== 0xffffffff)) {
-    const digest = await crypto.subtle.digest("SHA-256", pixels);
-    fingerprint = `${image.width}:${new Uint8Array(digest).join(",")}`;
+  const pixels = pixelsOf(learnerContext);
+  if (pixels.some((pixel) => pixel !== 0)) {
+    const digest = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", pixels),
+    );
+    fingerprint = `${frame.viewTop}:${frame.width}:${digest.join(",")}`;
   }
-  if (fingerprint === previousFingerprint)
+  if (
+    fingerprint === previousFingerprint ||
+    (previousFingerprint === undefined &&
+      !fingerprint &&
+      pixelsOf(tutorContext).every((pixel) => pixel === 0))
+  ) {
     return { fingerprint, dataUrl: null, frame };
-
-  if (previousFingerprint === undefined && !fingerprint) {
-    const combined = context.getImageData(0, 0, image.width, image.height).data;
-    if (new Uint32Array(combined.buffer).every((pixel) => pixel === 0xffffffff))
-      return { fingerprint, dataUrl: null, frame };
   }
 
-  const blob = await new Promise<Blob | null>((resolve) =>
-    image.toBlob(resolve, "image/png"),
-  );
+  learnerContext.resetTransform();
+  learnerContext.drawImage(tutor, 0, 0);
+  learnerContext.globalCompositeOperation = "destination-over";
+  learnerContext.fillStyle = "#fff";
+  learnerContext.fillRect(0, 0, frame.width, frame.height);
+
+  let blob = await png(learner);
+  if (blob && blob.size > maxBytes) {
+    const smaller = document.createElement("canvas");
+    const scale = Math.sqrt(maxBytes / blob.size) * 0.9;
+    smaller.width = Math.max(1, Math.floor(frame.width * scale));
+    smaller.height = Math.max(1, Math.floor(frame.height * scale));
+    const context = smaller.getContext("2d");
+    if (!context) return null;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(learner, 0, 0, smaller.width, smaller.height);
+    blob = await png(smaller);
+    frame.width = smaller.width;
+    frame.height = smaller.height;
+  }
   if (!blob || blob.size > maxBytes) return null;
 
   return new Promise<BoardImage | null>((resolve) => {

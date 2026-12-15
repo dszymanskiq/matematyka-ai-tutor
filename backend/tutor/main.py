@@ -8,12 +8,12 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket
-from langchain_core.language_models import BaseChatModel
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
 from pydantic import StringConstraints, TypeAdapter, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from history import HistoryCompactor, summary_token_limit
 from speech import ParakeetRecognizer, load_voice
 from voice_socket import voice_conversation
 
@@ -29,7 +29,7 @@ def openrouter_providers() -> list[str]:
         raise RuntimeError("TUTOR_OPENROUTER_PROVIDERS must be a JSON array of provider slugs.") from None
 
 
-def chat_model() -> BaseChatModel:
+def chat_model() -> ChatOpenAI | ChatOllama:
     provider = os.environ.get("TUTOR_PROVIDER", "").strip()
     base_url = os.environ.get("TUTOR_OPENAI_BASE_URL", "").strip()
     model = os.environ.get("TUTOR_MODEL", "").strip()
@@ -104,6 +104,20 @@ def chat_model() -> BaseChatModel:
 tutor = chat_model()
 
 
+def history_compactor(model: ChatOpenAI | ChatOllama) -> HistoryCompactor:
+    limit = int(os.environ.get("TUTOR_HISTORY_TOKEN_LIMIT", "").strip() or "25000")
+    if limit < 1:
+        raise RuntimeError("TUTOR_HISTORY_TOKEN_LIMIT must be a positive integer.")
+    if isinstance(model, ChatOllama):
+        options = {"num_predict": min(model.num_predict or summary_token_limit, summary_token_limit)}
+    else:
+        options = {"max_tokens": min(model.max_tokens or summary_token_limit, summary_token_limit)}
+    return HistoryCompactor(limit, model.model_copy(update=options))
+
+
+compactor = history_compactor(tutor)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     recognizer = ParakeetRecognizer(os.environ["PARAKEET_MODEL_PATH"])
@@ -132,4 +146,4 @@ async def health() -> dict[str, str]:
 
 @app.websocket("/voice")
 async def voice(socket: WebSocket) -> None:
-    await voice_conversation(socket, tutor)
+    await voice_conversation(socket, tutor, compactor)

@@ -1,4 +1,6 @@
 const icons = {
+  up: <path d="m6 15 6-6 6 6" />,
+  down: <path d="m6 9 6 6 6-6" />,
   back: <path d="M19 12H5m6-6-6 6 6 6" />,
   pen: (
     <>

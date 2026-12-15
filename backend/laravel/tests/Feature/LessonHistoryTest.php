@@ -41,7 +41,11 @@ class LessonHistoryTest extends TestCase
         $progress = [
             'board_size' => ['width' => 900, 'height' => 600],
             'edits' => [['tool' => 'pen', 'points' => [['x' => 12, 'y' => 18]]]],
-            'history' => [['role' => 'assistant', 'content' => "  Let's start.\n"]],
+            'history' => [
+                ['role' => 'assistant', 'content' => "  Let's start.\n"],
+                ['role' => 'user', 'content' => 'Fractions, please.'],
+            ],
+            'compact' => ['through' => 1, 'summary' => 'The tutor greeted the learner.'],
         ];
         $save = ['version' => 0, 'progress' => $progress];
 

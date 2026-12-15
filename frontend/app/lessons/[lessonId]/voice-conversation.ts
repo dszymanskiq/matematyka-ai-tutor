@@ -17,6 +17,13 @@ export type LessonMessage = {
   content: string;
 };
 
+type HistoryCompact = { through: number; summary: string };
+
+export type LessonTranscript = {
+  history: LessonMessage[];
+  compact?: HistoryCompact;
+};
+
 export type VoicePhase =
   | "opening"
   | "audio-blocked"
@@ -34,6 +41,7 @@ type ConversationEvents = {
 };
 
 type TutorEvent =
+  | { type: "compact"; compact: HistoryCompact }
   | { type: "audio"; turn: number; sampleRate: number }
   | {
       type: "reply";
@@ -65,10 +73,11 @@ function encodePcm(samples: Float32Array): ArrayBuffer {
 export async function connectVoice(
   context: AudioContext,
   signal: AbortSignal,
-  history: LessonMessage[],
+  transcript: LessonTranscript,
   board: LessonBoard,
   events: ConversationEvents,
 ) {
+  const { history } = transcript;
   let stream: MediaStream | undefined;
   let microphone: MicVAD | undefined;
   let turn = 0;
@@ -141,6 +150,17 @@ export async function connectVoice(
     }
 
     const event: TutorEvent = JSON.parse(data);
+    if (event.type === "compact") {
+      const { through } = event.compact;
+      if (
+        through > (transcript.compact?.through ?? 0) &&
+        through <= history.length
+      ) {
+        transcript.compact = event.compact;
+        events.progressChanged();
+      }
+      return;
+    }
     if (event.turn !== turn) return;
 
     switch (event.type) {
@@ -276,7 +296,8 @@ export async function connectVoice(
       JSON.stringify({
         type: "finish",
         turn,
-        history,
+        history: history.slice(transcript.compact?.through ?? 0),
+        compact: transcript.compact,
         board_image: image?.dataUrl ?? undefined,
         board_size:
           image && !image.dataUrl
@@ -287,7 +308,7 @@ export async function connectVoice(
   }
 
   async function finishBoardTurn(input: number) {
-    if (signal.aborted || input !== scheduledInput || !board.canvas) return;
+    if (signal.aborted || input !== scheduledInput || !board.viewport) return;
     const spoken = speech === "pending";
     const image = await captureBoard(
       board,
