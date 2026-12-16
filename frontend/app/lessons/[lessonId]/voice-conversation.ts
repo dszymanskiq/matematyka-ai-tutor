@@ -42,15 +42,21 @@ type ConversationEvents = {
 
 type TutorEvent =
   | { type: "compact"; compact: HistoryCompact }
-  | { type: "audio"; turn: number; sampleRate: number }
+  | {
+      type: "reply_start";
+      turn: number;
+      transcript: string | null;
+      sampleRate: number | null;
+    }
   | {
       type: "reply";
       turn: number;
-      transcript: string | null;
+      step: number;
       reply: string;
-      actions: DrawingAction[];
+      actions?: DrawingAction[];
       drawing_error?: string | null;
     }
+  | { type: "step_end"; turn: number }
   | { type: "done"; turn: number }
   | { type: "error"; turn: number; message: string };
 
@@ -89,16 +95,18 @@ export async function connectVoice(
   let started = false;
   let sentBoard = board.reviewed;
   let attachedSnapshot: BoardImage | undefined;
-  let tutorResponding = false;
+  let assistantMessage: LessonMessage | undefined;
+  let playingStep = 0;
   let pendingDrawing: Promise<void> | undefined;
+  const pendingSteps = new Map<
+    number,
+    Extract<TutorEvent, { type: "reply" }>
+  >();
+  let tutorResponding = false;
   let scheduledInput = 0;
   let boardTimer: number | undefined;
 
-  const playback = createVoicePlayback(
-    context,
-    () => events.phase("speaking"),
-    () => void finishReply(),
-  );
+  const playback = createVoicePlayback(context, () => events.phase("speaking"));
   const url = new URL("/tutor/voice", window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url);
@@ -164,48 +172,42 @@ export async function connectVoice(
     if (event.turn !== turn) return;
 
     switch (event.type) {
-      case "audio":
+      case "reply_start": {
         replyRate = event.sampleRate;
-        break;
-      case "reply": {
-        const snapshot = attachedSnapshot;
-        attachedSnapshot = undefined;
-        if (event.transcript !== null) {
-          history.push({ role: "user", content: event.transcript });
-        } else if (snapshot?.dataUrl) {
-          history.push({ role: "user", content: "I updated the whiteboard." });
+        const content =
+          event.transcript ??
+          (attachedSnapshot?.dataUrl ? "I updated the whiteboard." : null);
+        if (content !== null) {
+          history.push({ role: "user", content });
+          events.progressChanged();
         }
-        if (
-          snapshot?.dataUrl &&
-          snapshot.frame.revision > board.reviewed.revision
-        ) {
-          board.reviewed = {
-            revision: snapshot.frame.revision,
-            fingerprint: snapshot.fingerprint,
-          };
-        }
-        history.push({ role: "assistant", content: event.reply });
-        events.progressChanged();
-        events.caption(event.reply);
-        if (event.actions?.length && snapshot) {
-          pendingDrawing = drawReply(event.turn, snapshot.frame, event.actions);
-        }
-        if (event.drawing_error) events.error(event.drawing_error);
-        else if (!replyRate) events.error("The tutor's voice is unavailable.");
         break;
       }
-      case "error":
-        attachedSnapshot = undefined;
-        if (speech === "recording") speech = "discarding";
-        else if (speech === "pending") speech = "idle";
-        replyRate = null;
-        playback.stop();
-        events.error(event.message);
-        void finishReply();
+      case "reply":
+        if (event.step === playingStep) pendingDrawing = presentStep(event);
+        else pendingSteps.set(event.step, event);
         break;
+      case "step_end":
+        playback.afterSpeech(async () => {
+          await pendingDrawing;
+          if (signal.aborted || event.turn !== turn) return;
+          playingStep += 1;
+          const next = pendingSteps.get(playingStep);
+          pendingSteps.delete(playingStep);
+          pendingDrawing = next ? presentStep(next) : undefined;
+        });
+        break;
+      case "error":
       case "done":
+        if (event.type === "error") {
+          if (speech === "recording") speech = "discarding";
+          else if (speech === "pending") speech = "idle";
+        }
         replyRate = null;
-        playback.finish();
+        playback.afterSpeech(() => {
+          if (event.type === "error") events.error(event.message);
+          finishReply();
+        });
         break;
     }
   });
@@ -241,8 +243,11 @@ export async function connectVoice(
   function startTurn(recordAudio: boolean) {
     turn += 1;
     attachedSnapshot = undefined;
-    tutorResponding = false;
+    assistantMessage = undefined;
+    playingStep = 0;
     pendingDrawing = undefined;
+    pendingSteps.clear();
+    tutorResponding = false;
     replyRate = null;
     playback.stop();
     events.caption("");
@@ -252,14 +257,37 @@ export async function connectVoice(
     );
   }
 
-  async function finishReply() {
-    const replyTurn = turn;
+  function finishReply() {
+    attachedSnapshot = undefined;
     events.phase("listening");
-    await pendingDrawing;
-    if (signal.aborted || replyTurn !== turn) return;
-    pendingDrawing = undefined;
     tutorResponding = false;
     scheduleTurn();
+  }
+
+  async function presentStep(event: Extract<TutorEvent, { type: "reply" }>) {
+    events.caption(event.reply);
+    if (!event.actions) return;
+    const snapshot = attachedSnapshot;
+    if (!assistantMessage) {
+      if (
+        snapshot?.dataUrl &&
+        snapshot.frame.revision > board.reviewed.revision
+      ) {
+        board.reviewed = {
+          revision: snapshot.frame.revision,
+          fingerprint: snapshot.fingerprint,
+        };
+      }
+      assistantMessage = { role: "assistant", content: event.reply };
+      history.push(assistantMessage);
+    } else {
+      assistantMessage.content += ` ${event.reply}`;
+    }
+    events.progressChanged();
+    if (event.drawing_error) events.error(event.drawing_error);
+    if (event.actions.length && snapshot) {
+      await drawReply(event.turn, snapshot.frame, event.actions);
+    }
   }
 
   async function drawReply(

@@ -1,13 +1,16 @@
 export function createVoicePlayback(
   context: AudioContext,
   onStart: () => void,
-  onEnd: () => void,
 ) {
   const sources = new Set<AudioBufferSourceNode>();
   let nextStart = 0;
-  let finished = false;
+  let generation = 0;
+  let boundary: Promise<void> | undefined;
+  let drained: (() => void) | undefined;
 
   function stop() {
+    generation += 1;
+    boundary = undefined;
     for (const source of sources) {
       source.onended = null;
       source.stop();
@@ -15,10 +18,11 @@ export function createVoicePlayback(
     }
     sources.clear();
     nextStart = 0;
-    finished = false;
+    drained?.();
+    drained = undefined;
   }
 
-  function append(pcm: ArrayBuffer, sampleRate: number) {
+  function play(pcm: ArrayBuffer, sampleRate: number) {
     const data = new DataView(pcm);
     const buffer = context.createBuffer(1, pcm.byteLength / 2, sampleRate);
     const samples = buffer.getChannelData(0);
@@ -32,7 +36,10 @@ export function createVoicePlayback(
     source.onended = () => {
       source.disconnect();
       sources.delete(source);
-      if (finished && sources.size === 0) onEnd();
+      if (sources.size === 0) {
+        drained?.();
+        drained = undefined;
+      }
     };
 
     const starting = sources.size === 0;
@@ -46,10 +53,30 @@ export function createVoicePlayback(
     if (starting) onStart();
   }
 
-  function finish() {
-    finished = true;
-    if (sources.size === 0) onEnd();
+  function append(pcm: ArrayBuffer, sampleRate: number) {
+    if (!boundary) {
+      play(pcm, sampleRate);
+      return;
+    }
+    const current = generation;
+    void boundary.then(() => {
+      if (generation === current) play(pcm, sampleRate);
+    });
   }
 
-  return { append, finish, stop };
+  function afterSpeech(action: () => void | Promise<void>) {
+    const current = generation;
+    // Chunks for the next step wait until this step's board edits have finished.
+    boundary = (boundary ?? Promise.resolve()).then(async () => {
+      if (generation !== current) return;
+      if (sources.size) {
+        await new Promise<void>((resolve) => {
+          drained = resolve;
+        });
+      }
+      if (generation === current) await action();
+    });
+  }
+
+  return { append, afterSpeech, stop };
 }

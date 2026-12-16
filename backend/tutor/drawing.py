@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 max_board_edge = 1280
 max_drawing_actions = 24
+max_spoken_chars = 2000
 # A stroke can reach the whole board once its radius covers the board diagonal.
 max_stroke_width = 2 * hypot(max_board_edge, max_board_edge)
 
@@ -61,7 +62,7 @@ DrawingAction = Annotated[Path | Label | EraseArea | ErasePath, Field(discrimina
 
 
 class TutorReply(BaseModel):
-    say: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    say: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_spoken_chars)]
     actions: Annotated[list[DrawingAction], Field(max_length=max_drawing_actions)]
 
     def drawing_on(self, size: BoardSize | None) -> list[DrawingAction]:
@@ -80,6 +81,28 @@ say_prefix = re.compile(
     r'\s*(?:```(?:json)?\s*)?\{\s*"say"\s*:\s*'
     r'("(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*)("?)'
 )
+steps_prefix = re.compile(r'\s*(?:```(?:json)?\s*)?\{\s*"steps"\s*:\s*\[\s*')
+steps_end = re.compile(r'\s*\]\s*\}\s*(?:```\s*)?')
+step_decoder = json.JSONDecoder()
+
+
+def streamed_step(response: str, offset: int) -> tuple[str, int | None]:
+    if offset:
+        remaining = response[offset:].lstrip()
+        if not remaining.startswith(","):
+            return "", None
+        pending = remaining[1:].lstrip()
+    else:
+        opening = steps_prefix.match(response)
+        if opening is None:
+            return "", None
+        pending = response[opening.end():]
+
+    try:
+        _, end = step_decoder.raw_decode(pending)
+    except (ValueError, RecursionError):
+        return pending, None
+    return pending[:end], len(response) - len(pending) + end
 
 
 def streamed_say(response: str) -> tuple[str, bool]:
