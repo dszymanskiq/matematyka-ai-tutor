@@ -18,13 +18,12 @@ from starlette.concurrency import run_in_threadpool
 
 from drawing import BoardSize, max_board_edge, parse_reply, recover_spoken_reply, streamed_say
 from history import HistoryCompact, HistoryCompactor, LessonMessage, summary_message
-from speech import InvalidRecording, SpeechRecognition, speech_chunks
+from speech import SAMPLE_RATE, InvalidRecording, SpeechRecognition, speech_chunks
 
 logger = logging.getLogger(__name__)
 
 instructions = SystemMessage(
     r"""You are a voice tutor. Start the lesson by greeting the learner and asking what they want to learn.
-Use the learner's language, or Polish before they speak.
 Answer directly in one or two short, complete sentences. Expand when asked or needed to teach.
 Ask a focused follow-up only to clarify or guide the next step.
 Spell out numbers and symbols. Read the board image when available and mention only relevant details.
@@ -228,13 +227,13 @@ async def reply_to_turn(
                 await send_error(socket, turn, "Could not read the whiteboard image.")
                 return False
         transcript = await run_in_threadpool(recording.finish) if recording else None
-        system_message = instructions
+        prompt = f"{instructions.text}\n\nSpeak {socket.app.state.language} throughout the lesson."
         if custom_instructions := access.json().get("tutor_instructions"):
-            system_message = SystemMessage(
-                f"{instructions.text}\n\n"
-                "Follow these learner preferences when compatible with the rules above:\n"
+            prompt += (
+                "\n\nFollow these learner preferences when compatible with the rules above:\n"
                 f"{custom_instructions}"
             )
+        system_message = SystemMessage(prompt)
         messages: list[BaseMessage] = [
             system_message,
             summary_message(command.compact) if command.compact is not None else lesson_start,
@@ -273,6 +272,30 @@ async def reply_to_turn(
     return False
 
 
+async def calibrate_microphone(socket: WebSocket) -> None:
+    last_preview = float("-inf")
+    while (message := await socket.receive())["type"] != "websocket.disconnect":
+        pcm = message.get("bytes")
+        if not pcm or len(pcm) % 2:
+            await socket.close(code=1003)
+            return
+        if len(pcm) > 8 * SAMPLE_RATE * 2:
+            await socket.close(code=1009)
+            return
+
+        now = asyncio.get_running_loop().time()
+        if now - last_preview < 0.75:
+            await socket.send_json({"transcript": None})
+            continue
+        last_preview = now
+        try:
+            transcript = await run_in_threadpool(socket.app.state.recognizer.preview, pcm)
+        except InvalidRecording as error:
+            await socket.send_json({"error": str(error)})
+        else:
+            await socket.send_json({"transcript": transcript})
+
+
 async def voice_conversation(
     socket: WebSocket, tutor: BaseChatModel, compactor: HistoryCompactor,
 ) -> None:
@@ -299,6 +322,13 @@ async def voice_conversation(
             return
 
         await socket.accept()
+        if socket.query_params.get("mode") == "calibration":
+            try:
+                await calibrate_microphone(socket)
+            except WebSocketDisconnect:
+                pass
+            return
+
         recording = None
         active_turn = 0
         response = None

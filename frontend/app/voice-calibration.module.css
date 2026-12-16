@@ -1,0 +1,157 @@
+.card {
+  display: grid;
+  gap: 0.9rem;
+  padding: clamp(0.75rem, 3vw, 1rem);
+  border: 1px solid #d6e0d7;
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #f8fbf6, #eff5ed);
+}
+
+.header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.65rem;
+}
+
+.icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: #e2eee2;
+  color: #235d46;
+}
+
+.header h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.hint {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #496052;
+}
+
+.saved,
+.detection {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: #355b46;
+}
+
+.saved {
+  padding: 0.23rem 0.5rem;
+  border-radius: 1rem;
+  background: #e2eee2;
+  font-weight: 600;
+}
+
+.monitor {
+  overflow: hidden;
+  border: 1px solid #d9e4da;
+  border-radius: 0.75rem;
+  background: #fff;
+  font-size: 0.8rem;
+}
+
+.input,
+.transcript {
+  padding: 0.65rem 0.75rem;
+}
+
+.levelHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+  color: #354f40;
+  font-weight: 600;
+}
+
+.detection {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.detection::before {
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+  background: #7d9783;
+  content: "";
+}
+
+.detection[data-detected="true"]::before {
+  background: #278257;
+}
+
+.input meter {
+  display: block;
+  width: 100%;
+  height: 0.42rem;
+  margin-top: 0.5rem;
+  appearance: none;
+  border: 0;
+  border-radius: 1rem;
+  background: #e6eee6;
+}
+
+.input meter::-webkit-meter-bar {
+  border: 0;
+  border-radius: 1rem;
+  background: #e6eee6;
+}
+
+.input meter::-webkit-meter-optimum-value {
+  border-radius: 1rem;
+  background: #3a805d;
+}
+
+.input meter::-moz-meter-bar {
+  border-radius: 1rem;
+  background: #3a805d;
+}
+
+.transcript {
+  border-top: 1px solid #e4ece4;
+  color: #354f40;
+  font-weight: 600;
+}
+
+.transcript output {
+  display: block;
+  min-height: 1.35rem;
+  max-height: 5rem;
+  margin-top: 0.2rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: #192720;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.transcript output[data-empty="true"] {
+  color: #536959;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.actions button {
+  min-height: 2.75rem;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.875rem;
+}

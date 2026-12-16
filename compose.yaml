@@ -57,6 +57,7 @@ services:
     environment:
       LARAVEL_URL: http://api:8000
       TUTOR_PROVIDER: ${TUTOR_PROVIDER:-}
+      TUTOR_LANGUAGE: ${TUTOR_LANGUAGE:-en}
       TUTOR_MAX_TOKENS: ${TUTOR_MAX_TOKENS:-}
       TUTOR_HISTORY_TOKEN_LIMIT: ${TUTOR_HISTORY_TOKEN_LIMIT:-}
       TUTOR_REASONING_EFFORT: ${TUTOR_REASONING_EFFORT:-}
@@ -80,9 +81,11 @@ services:
     profiles: [setup]
     environment:
       HF_TOKEN: ${HF_TOKEN:-}
+      TUTOR_LANGUAGE: ${TUTOR_LANGUAGE:-en}
     volumes:
       - ${PHONON_MODEL_DIR:-./models/phonon}:/models/phonon
       - ./backend/tutor/download_phonon.py:/download_phonon.py:ro
+      - ./backend/tutor/speech_language.py:/speech_language.py:ro
     command:
       - sh
       - -ec

@@ -22,11 +22,22 @@ class ParakeetRecognizer:
         self.session = Session(model_path, backend="parakeet", n_threads=4, use_gpu=False)
         self.lock = Lock()
 
-    def transcribe(self, pcm: bytearray) -> str:
+    def transcribe(self, pcm: bytes | bytearray) -> str:
+        with self.lock:
+            return self._decode(pcm)
+
+    def preview(self, pcm: bytes) -> str | None:
+        if not self.lock.acquire(blocking=False):
+            return None
+        try:
+            return self._decode(pcm)
+        finally:
+            self.lock.release()
+
+    def _decode(self, pcm: bytes | bytearray) -> str:
         samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
         try:
-            with self.lock:
-                segments = self.session.transcribe(samples, sample_rate=SAMPLE_RATE)
+            segments = self.session.transcribe(samples, sample_rate=SAMPLE_RATE)
         except RuntimeError as error:
             logger.exception("Could not transcribe the recording with Parakeet.")
             raise InvalidRecording("Could not transcribe the recording. Try again.") from error
@@ -37,12 +48,13 @@ class ParakeetRecognizer:
             self.session.close()
 
 
-def load_voice(model_path: Path) -> TTS:
+def load_voice(model_path: Path, language: str) -> TTS:
     set_num_threads(2)
     name = os.environ.get("PHONON_VOICE", "").strip()
     if name and not (model_path / "voices" / f"{name}.safetensors").is_file():
-        raise FileNotFoundError(f"Local Phonon voice {name!r} is missing from the model's voices directory")
-    return TTS(str(model_path), lang="pl", device="cpu", quant="q8_0", voice=name or None)
+        logger.warning("Phonon voice %r is missing for %s. Using the default voice.", name, language)
+        name = ""
+    return TTS(str(model_path), lang=language, device="cpu", quant="q8_0", voice=name or None)
 
 
 class SpeechRecognition:

@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import styles from "./home.module.css";
+import VoiceCalibration from "./voice-calibration";
 
 export default function TutorSettings({
   instructions,
@@ -12,6 +13,7 @@ export default function TutorSettings({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState("");
+  const [opened, setOpened] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,6 +21,7 @@ export default function TutorSettings({
     setDraft(instructions ?? "");
     setError("");
     dialog.current?.showModal();
+    setOpened(true);
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -44,6 +47,7 @@ export default function TutorSettings({
         ref={dialog}
         className={styles.dialog}
         aria-labelledby="tutor-settings-title"
+        onClose={() => setOpened(false)}
         onCancel={(event) => {
           if (saving) event.preventDefault();
         }}
@@ -64,6 +68,7 @@ export default function TutorSettings({
           <p id="tutor-instructions-help" className={styles.hint}>
             Leave blank to clear your instructions.
           </p>
+          {opened && <VoiceCalibration />}
           {error && (
             <p className={styles.error} role="alert">
               {error}
