@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { calibrateMicrophone } from "./calibrate-microphone";
 import buttons from "./home.module.css";
+import LessonIcon from "./lessons/[lessonId]/lesson-icon";
 import {
   savedCalibration,
   saveCalibration,
@@ -89,31 +90,46 @@ export default function VoiceCalibration() {
 
   return (
     <section className={styles.card} aria-labelledby="voice-calibration-title">
-      <div className={styles.heading}>
-        <h3 id="voice-calibration-title">Microphone calibration</h3>
-        {saved && <span className={styles.saved}>Saved</span>}
+      <div className={styles.header}>
+        <span className={styles.icon} aria-hidden="true">
+          <LessonIcon name="microphone" />
+        </span>
+        <div>
+          <h3 id="voice-calibration-title">Microphone calibration</h3>
+          <p className={styles.hint} role="status">
+            {instructions[phase]}
+          </p>
+        </div>
+        {saved && phase === "idle" && (
+          <span className={styles.saved}>Saved</span>
+        )}
       </div>
-      <p className={styles.hint} role="status">
-        {instructions[phase]}
-      </p>
       {phase !== "idle" && (
-        <>
-          <div className={styles.levelRow}>
+        <div className={styles.monitor}>
+          <div className={styles.input}>
+            <div className={styles.levelHeader}>
+              <span id="calibration-level">Microphone level</span>
+              <span className={styles.detection} data-detected={detected}>
+                {detected ? "Voice detected" : "Listening"}
+              </span>
+            </div>
             <meter
               min={0}
               max={1}
               value={level}
-              aria-label="Microphone level"
+              aria-labelledby="calibration-level"
             />
-            <span className={styles.detection} data-detected={detected}>
-              {detected ? "Voice detected" : "Listening"}
-            </span>
           </div>
           <div className={styles.transcript}>
-            <p>Live transcription</p>
-            <output>{transcript || "Your words will appear here."}</output>
+            <p id="calibration-transcript">Live transcription</p>
+            <output
+              aria-labelledby="calibration-transcript"
+              data-empty={!transcript}
+            >
+              {transcript || "Your words will appear here."}
+            </output>
           </div>
-        </>
+        </div>
       )}
       {error && (
         <p className={buttons.error} role="alert">
