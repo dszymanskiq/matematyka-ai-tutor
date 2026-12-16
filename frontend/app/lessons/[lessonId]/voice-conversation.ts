@@ -42,16 +42,20 @@ type ConversationEvents = {
 
 type TutorEvent =
   | { type: "compact"; compact: HistoryCompact }
-  | { type: "audio"; turn: number; sampleRate: number }
+  | {
+      type: "reply_start";
+      turn: number;
+      transcript: string | null;
+      sampleRate: number | null;
+    }
   | {
       type: "reply";
       turn: number;
-      transcript: string | null;
       reply: string;
       actions: DrawingAction[];
-      drawing_error?: string | null;
+      drawing_error: string | null;
     }
-  | { type: "done"; turn: number; voice_available: boolean }
+  | { type: "done"; turn: number }
   | { type: "error"; turn: number; message: string };
 
 const sampleRate = 16_000;
@@ -160,26 +164,29 @@ export async function connectVoice(
     if (event.turn !== turn) return;
 
     switch (event.type) {
-      case "audio":
+      case "reply_start": {
         replyRate = event.sampleRate;
+        const content =
+          event.transcript ??
+          (attachedSnapshot?.dataUrl ? "I updated the whiteboard." : null);
+        if (content !== null) {
+          history.push({ role: "user", content });
+          events.progressChanged();
+        }
         break;
+      }
       case "reply":
         playback.afterSpeech(() => presentStep(event));
         break;
       case "error":
-        if (speech === "recording") speech = "discarding";
-        else if (speech === "pending") speech = "idle";
-        replyRate = null;
-        playback.afterSpeech(() => {
-          events.error(event.message);
-          finishReply();
-        });
-        break;
       case "done":
+        if (event.type === "error") {
+          if (speech === "recording") speech = "discarding";
+          else if (speech === "pending") speech = "idle";
+        }
         replyRate = null;
         playback.afterSpeech(() => {
-          if (!event.voice_available)
-            events.error("The tutor's voice is unavailable.");
+          if (event.type === "error") events.error(event.message);
           finishReply();
         });
         break;
@@ -238,11 +245,6 @@ export async function connectVoice(
   async function presentStep(event: Extract<TutorEvent, { type: "reply" }>) {
     const snapshot = attachedSnapshot;
     if (!assistantMessage) {
-      if (event.transcript !== null) {
-        history.push({ role: "user", content: event.transcript });
-      } else if (snapshot?.dataUrl) {
-        history.push({ role: "user", content: "I updated the whiteboard." });
-      }
       if (
         snapshot?.dataUrl &&
         snapshot.frame.revision > board.reviewed.revision

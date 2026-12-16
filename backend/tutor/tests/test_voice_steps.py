@@ -58,14 +58,14 @@ class VoiceStepsTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(replied)
         self.assertEqual(calls, 1)
-        audio, first_sentence, first_step, second_sentence, second_step, done = socket.events
-        self.assertEqual(audio["type"], "audio")
+        start, first_sentence, first_step, second_sentence, second_step, done = socket.events
+        self.assertEqual(start, {
+            "type": "reply_start", "turn": 3, "transcript": "Explain", "sampleRate": 24_000,
+        })
         self.assertEqual((first_sentence, second_sentence), ("First line.", "Second line."))
         self.assertEqual(first_step["actions"][0]["points"], [[0, 0], [90, 30]])
-        self.assertEqual(first_step["transcript"], "Explain")
         self.assertEqual(second_step["actions"][0]["value"], "x")
-        self.assertIsNone(second_step["transcript"])
-        self.assertEqual(done, {"type": "done", "turn": 3, "voice_available": True})
+        self.assertEqual(done, {"type": "done", "turn": 3})
 
     async def test_keeps_completed_steps_when_a_later_drawing_is_truncated(self):
         socket = StepSocket()
@@ -80,3 +80,17 @@ class VoiceStepsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(second_step["actions"], [])
         self.assertIsNotNone(second_step["drawing_error"])
         self.assertEqual(done["type"], "done")
+
+    async def test_reply_start_preserves_the_question_without_voice(self):
+        socket = StepSocket()
+        socket.app.state.voice = None
+        chunks = ['{"steps":[{"say":"First.","actions":[]}]}']
+        tutor = SimpleNamespace(astream=lambda messages: stream(chunks))
+        await stream_reply(socket, tutor, 1, [], "Explain", None)
+
+        start, step, error = socket.events
+        self.assertEqual(start, {
+            "type": "reply_start", "turn": 1, "transcript": "Explain", "sampleRate": None,
+        })
+        self.assertEqual(step["reply"], "First.")
+        self.assertEqual(error["type"], "error")
