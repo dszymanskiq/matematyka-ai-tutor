@@ -299,7 +299,6 @@ export async function connectVoice(
         history: history.slice(transcript.compact?.through ?? 0),
         compact: transcript.compact,
         board_image: image?.dataUrl ?? undefined,
-        visible_rows: image?.visibleRows,
         board_size:
           image && !image.dataUrl
             ? [image.frame.width, image.frame.height]

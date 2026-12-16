@@ -34,8 +34,7 @@ Spell out numbers and symbols. Read the board image when available and mention o
 Return one JSON object with "say" (the spoken reply) first and "actions" (whiteboard edits) second.
 Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
-Choose a clear spot in the visible area near related work, with room for the learner to continue.
-Fit a simple drawing and its spacing within the suggested footprint as a group. Use more space for readable detail or when asked.
+Keep simple sketches compact and leave room for the learner to write.
 
 Board actions:
 {"type":"path","points":[[80,100],[180,100]]}
@@ -63,7 +62,6 @@ class VoiceCommand(BaseModel):
         default=None, max_length=len(board_image_prefix) + 4 * (max_board_image_bytes // 3),
     )
     board_size: BoardSize | None = None
-    visible_rows: tuple[int, int] | None = None
 
 
 def board_image_size(image: str) -> BoardSize | None:
@@ -258,16 +256,6 @@ async def reply_to_turn(
                 f"\n\nBoard size: {width} × {height} pixels."
                 f" Use at most {max_drawing_actions} drawing actions."
             )
-            if command.visible_rows:
-                top, bottom = command.visible_rows
-                if 0 <= top < bottom <= height:
-                    visible_height = bottom - top
-                    sketch_width = max(1, width * 2 // 5)
-                    sketch_height = max(1, visible_height // 4)
-                    text += (
-                        f" The learner can see rows {top} to {bottom} (height {visible_height} pixels)."
-                        f" Suggested footprint for the entire sketch is {sketch_width} × {sketch_height} pixels."
-                    )
             if command.board_image is None:
                 text += " The board is blank."
         if command.board_image is not None:
