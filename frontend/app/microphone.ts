@@ -1,6 +1,8 @@
+import type { RealTimeVADOptions } from "@ricky0123/vad-web";
+
 export const sampleRate = 16_000;
 
-export const defaultVadThresholds = {
+const defaultVadThresholds = {
   positiveSpeechThreshold: 0.62,
   negativeSpeechThreshold: 0.34,
 };
@@ -10,15 +12,19 @@ export type MicrophoneCalibration = VadThresholds & { deviceId: string };
 
 const calibrationKey = "ai-tutor-microphone-calibration";
 
-export const vadAssets = {
-  model: "v5" as const,
+export const vadOptions = {
+  model: "v5",
   baseAssetPath: "/vad/",
   onnxWASMBasePath: "/vad/",
   ...defaultVadThresholds,
   preSpeechPadMs: 0,
   minSpeechMs: 224,
   redemptionMs: 750,
-};
+  ortConfig: (ort) => {
+    ort.env.wasm.numThreads = 1;
+  },
+  startOnLoad: false,
+} satisfies Partial<RealTimeVADOptions>;
 
 export function savedCalibration(): MicrophoneCalibration | null {
   try {
@@ -45,9 +51,10 @@ export function saveCalibration(calibration: MicrophoneCalibration) {
 
 export function thresholdsFor(stream: MediaStream): VadThresholds {
   const saved = savedCalibration();
-  return saved && saved.deviceId === microphoneId(stream)
-    ? saved
-    : defaultVadThresholds;
+  if (!saved || saved.deviceId !== microphoneId(stream))
+    return defaultVadThresholds;
+  const { positiveSpeechThreshold, negativeSpeechThreshold } = saved;
+  return { positiveSpeechThreshold, negativeSpeechThreshold };
 }
 
 export function microphoneId(stream: MediaStream) {

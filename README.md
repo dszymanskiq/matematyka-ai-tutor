@@ -104,7 +104,8 @@ available in both Parakeet and Phonon.
 | `sv` | Swedish |
 
 For spoken replies, accept the terms on each Phonon model page you plan to use.
-Each language has its own gated repository named `gradium/phonon-40m-<code>`.
+Each language has its own gated repository named `gradium/phonon-40m-<code>`
+(CC BY-NC 4.0).
 English and Polish require separate acceptances.
 [English model](https://huggingface.co/gradium/phonon-40m-en) ·
 [Polish model](https://huggingface.co/gradium/phonon-40m-pl)
@@ -115,7 +116,7 @@ non-interactive setup. [Hugging Face tokens](https://huggingface.co/settings/tok
 
 ```sh
 docker compose run --rm phonon-setup
-docker compose up -d --wait tutor
+docker compose up -d --force-recreate --wait tutor
 ```
 
 Setup places the model in a language subdirectory of `PHONON_MODEL_DIR`, which

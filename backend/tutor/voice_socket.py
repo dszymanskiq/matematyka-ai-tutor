@@ -289,7 +289,7 @@ async def calibrate_microphone(socket: WebSocket) -> None:
             continue
         last_preview = now
         try:
-            transcript = await run_in_threadpool(socket.app.state.recognizer.transcribe, pcm)
+            transcript = await run_in_threadpool(socket.app.state.recognizer.preview, pcm)
         except InvalidRecording as error:
             await socket.send_json({"error": str(error)})
         else:

@@ -12,6 +12,10 @@ import styles from "./voice-calibration.module.css";
 
 type Phase = "idle" | "opening" | "quiet" | "speak" | "test";
 
+type CalibrationState =
+  | { phase: Exclude<Phase, "test"> }
+  | { phase: "test"; calibration: MicrophoneCalibration };
+
 const instructions: Record<Phase, string> = {
   idle: "Tune speech detection for this microphone.",
   opening: "Connecting to your microphone…",
@@ -22,13 +26,11 @@ const instructions: Record<Phase, string> = {
 
 export default function VoiceCalibration() {
   const running = useRef<AbortController | null>(null);
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [state, setState] = useState<CalibrationState>({ phase: "idle" });
+  const { phase } = state;
   const [level, setLevel] = useState(0);
   const [detected, setDetected] = useState(false);
   const [transcript, setTranscript] = useState("");
-  const [calibration, setCalibration] = useState<MicrophoneCalibration | null>(
-    null,
-  );
   const [saved, setSaved] = useState(() => Boolean(savedCalibration()));
   const [error, setError] = useState("");
 
@@ -37,7 +39,7 @@ export default function VoiceCalibration() {
   function stop() {
     running.current?.abort();
     running.current = null;
-    setPhase("idle");
+    setState({ phase: "idle" });
     setDetected(false);
     setLevel(0);
   }
@@ -48,7 +50,7 @@ export default function VoiceCalibration() {
     running.current = controller;
     setError("");
     setTranscript("");
-    setPhase("opening");
+    setState({ phase: "opening" });
 
     function fail(message: string) {
       if (controller.signal.aborted) return;
@@ -57,14 +59,11 @@ export default function VoiceCalibration() {
     }
 
     void calibrateMicrophone(controller.signal, {
-      phase: setPhase,
+      phase: (phase) => setState({ phase }),
       level: setLevel,
       detected: setDetected,
       transcript: setTranscript,
-      ready: (settings) => {
-        setCalibration(settings);
-        setPhase("test");
-      },
+      ready: (calibration) => setState({ phase: "test", calibration }),
       error: fail,
     }).catch((cause: unknown) =>
       fail(
@@ -78,9 +77,9 @@ export default function VoiceCalibration() {
   }
 
   function apply() {
-    if (!calibration) return;
+    if (state.phase !== "test") return;
     try {
-      saveCalibration(calibration);
+      saveCalibration(state.calibration);
       setSaved(true);
       stop();
     } catch {

@@ -4,7 +4,7 @@ import {
   openMicrophone,
   sampleRate,
   thresholdsFor,
-  vadAssets,
+  vadOptions,
   voiceSocketUrl,
 } from "../../microphone";
 import {
@@ -363,14 +363,10 @@ export async function connectVoice(
   }
 
   const vad = await MicVAD.new({
-    ...vadAssets,
+    ...vadOptions,
     ...thresholdsFor(input),
-    ortConfig: (ort) => {
-      ort.env.wasm.numThreads = 1;
-    },
     audioContext: context,
     getStream: async () => input,
-    startOnLoad: false,
     onFrameProcessed: (_probabilities, frame) => {
       if (signal.aborted) return;
       if (speech === "recording") sendFrame(frame);

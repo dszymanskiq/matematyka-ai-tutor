@@ -4,7 +4,7 @@ import {
   microphoneId,
   openMicrophone,
   sampleRate,
-  vadAssets,
+  vadOptions,
   voiceSocketUrl,
   type MicrophoneCalibration,
 } from "./microphone";
@@ -82,8 +82,7 @@ export async function calibrateMicrophone(
   let elapsed = 0;
   let buffered = 0;
   let lastPreview = 0;
-  let lastSpeech = 0;
-  let positiveThreshold = vadAssets.positiveSpeechThreshold;
+  let detected = false;
   let awaitingTranscript = false;
 
   socket.addEventListener("message", ({ data }) => {
@@ -95,16 +94,18 @@ export async function calibrateMicrophone(
     else if (event.transcript) events.transcript(event.transcript);
   });
 
+  function detectSpeech(value: boolean) {
+    if (signal.aborted) return;
+    detected = value;
+    events.detected(value);
+  }
+
   const vad = await MicVAD.new({
-    ...vadAssets,
-    ortConfig: (ort) => {
-      ort.env.wasm.numThreads = 1;
-    },
+    ...vadOptions,
     audioContext: context,
     getStream: async () => input,
-    startOnLoad: false,
-    onSpeechRealStart: () => events.detected(true),
-    onSpeechEnd: () => events.detected(false),
+    onSpeechRealStart: () => detectSpeech(true),
+    onSpeechEnd: () => detectSpeech(false),
     onFrameProcessed: ({ isSpeech }, frame) => {
       if (signal.aborted) return;
       elapsed += frame.length;
@@ -131,19 +132,17 @@ export async function calibrateMicrophone(
             return;
           }
           phase = "test";
-          positiveThreshold = Math.max(
-            0.28,
-            Math.min(0.88, noise + gap * 0.55),
-          );
-          const calibration = {
-            deviceId: microphoneId(input),
-            positiveSpeechThreshold: positiveThreshold,
+          const thresholds = {
+            positiveSpeechThreshold: Math.max(
+              0.28,
+              Math.min(0.88, noise + gap * 0.55),
+            ),
             negativeSpeechThreshold: Math.max(0.08, noise + gap * 0.25),
           };
-          vad.setOptions({
-            positiveSpeechThreshold: calibration.positiveSpeechThreshold,
-            negativeSpeechThreshold: calibration.negativeSpeechThreshold,
-          });
+          vad.setOptions(thresholds);
+          // The next utterance is the first one tested with the calibrated settings.
+          detectSpeech(false);
+          const calibration = { ...thresholds, deviceId: microphoneId(input) };
           events.ready(calibration);
         }
       }
@@ -151,14 +150,12 @@ export async function calibrateMicrophone(
       recent.push(frame);
       buffered += frame.length;
       while (buffered > previewWindow) buffered -= recent.shift()!.length;
-      if (isSpeech >= (phase === "speak" ? 0.28 : positiveThreshold))
-        lastSpeech = elapsed;
       if (
+        !detected ||
         awaitingTranscript ||
         socket.readyState !== WebSocket.OPEN ||
         buffered < previewInterval ||
-        elapsed - lastPreview < previewInterval ||
-        elapsed - lastSpeech > sampleRate
+        elapsed - lastPreview < previewInterval
       )
         return;
 
