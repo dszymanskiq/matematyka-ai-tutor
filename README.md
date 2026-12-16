@@ -193,8 +193,8 @@ frontend checks. Repository conventions are in [AGENTS.md](AGENTS.md).
 
 ## Licenses
 
-This repository currently has no project-wide license. Dependencies and model
-weights carry their own terms.
+The application source is licensed under the [MIT License](LICENSE). Third-party
+dependencies and model weights carry their own terms.
 
 - Parakeet weights use CC BY 4.0, which permits commercial use with attribution.
   [Parakeet model card](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF)
