@@ -1,123 +1,194 @@
-# AI Tutor
+<p align="center">
+  <img src="docs/images/tutor-mark.svg" alt="" width="84" height="84">
+</p>
 
-A voice tutor with an interactive whiteboard. Choose a topic, talk it through,
-and use the board for notes and sketches.
+<h1 align="center">Whiteboard AI Tutor</h1>
 
-## Run with Docker
+<p align="center">A voice tutor that works through ideas with you on a shared whiteboard.</p>
 
-1. Copy [`.env.example`](.env.example) to `.env` in the repository root.
-2. Set `DEMO_EMAIL` and `DEMO_PASSWORD` to create a demo account.
-3. Use a [model configuration example](#model-configuration) to connect your model.
-4. For spoken replies, [accept the Phonon terms and get a read token](#voice),
-   then run `docker compose run --rm phonon-setup`. This step is optional for
-   text replies.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#model-configuration">Model configuration</a> ·
+  <a href="#voice">Voice</a> ·
+  <a href="#architecture">Architecture</a>
+</p>
 
-Start the services from the repository root.
+![Illustrated English lesson showing the tangent to x squared at x equals one, with a slope calculation and an English tutor caption](docs/images/whiteboard-lesson-en.png)
+
+<p align="center"><sub>Illustrated English lesson</sub></p>
+
+Choose a topic, ask a question out loud, or sketch what you’re working on. The
+tutor can read the board and add diagrams, labels, or LaTeX equations as it
+explains. Draw and erase on the scrollable canvas, resume saved lessons, and set
+your own teaching preferences before starting a lesson.
+
+<details>
+<summary>Read the example conversation</summary>
+
+**Learner** “Can you show me what the derivative means at x = 1?”
+
+**Tutor** “It’s the slope of the tangent. Let’s draw it on the graph of x
+squared.”
+
+**Learner** “How do we get a slope of two?”
+
+**Tutor** “The tangent rises two units for every unit to the right.”
+
+</details>
+
+## Quick start
+
+You’ll need Docker with Compose, a browser with microphone access, and a model
+that accepts images. Use an OpenAI-compatible endpoint or a local Ollama model.
+
+```sh
+git clone https://github.com/dszymanskiq/whiteboard-ai-tutor.git
+cd whiteboard-ai-tutor
+cp .env.example .env
+```
+
+Set `DEMO_EMAIL` and `DEMO_PASSWORD` in `.env` to seed a local account, then
+pick a [model configuration](#model-configuration). To hear spoken replies,
+complete the optional [Phonon setup](#voice).
 
 ```sh
 docker compose up --build --wait
 ```
 
-Open [http://localhost:3000](http://localhost:3000), sign in, and start a
-lesson. Allow microphone access and pause after speaking to give the tutor a
-turn.
+Open [http://localhost:3000](http://localhost:3000), sign in with the demo
+account, and select **Start a new lesson**. Allow microphone access, then try
+asking, “Can you show me why the derivative of x squared is two x?” Set
+`FRONTEND_PORT` in `.env` to use another local port.
+
+Stop the stack with `docker compose down`. Saved lessons stay in the PostgreSQL
+volume.
 
 ## Model configuration
 
-### OpenAI-compatible endpoint
+Pick a vision-capable model so the tutor can read snapshots of the board. The
+provider handles model inference while speech recognition and synthesis run in
+the tutor service.
 
-Use the base URL and model identifier from your provider. For example,
-OpenRouter uses `https://openrouter.ai/api/v1` as its base URL.
+### OpenAI-compatible endpoint
 
 ```dotenv
 TUTOR_PROVIDER=openai
 TUTOR_OPENAI_BASE_URL=https://your-provider.example/v1
 TUTOR_OPENAI_API_KEY=your_api_key
-TUTOR_MODEL=your_model_id
+TUTOR_MODEL=your_vision_model_id
 ```
 
-Set `TUTOR_OPENAI_API_KEY` if the endpoint requires it. OpenRouter also accepts
-an optional `TUTOR_OPENROUTER_PROVIDERS` JSON array of provider slugs in priority
+Use the base URL and model identifier from your provider. For OpenRouter, the
+base URL is `https://openrouter.ai/api/v1`. You can optionally set
+`TUTOR_OPENROUTER_PROVIDERS` to a JSON array of provider slugs in priority
 order. Leave it empty for other endpoints.
 
 ### Ollama
 
-Start [Ollama](https://ollama.com/) and pull the model you want to use. Set
-`OLLAMA_MODEL` to the name you pulled and `OLLAMA_URL` to an address reachable
-from Docker.
+Pull a vision model in [Ollama](https://ollama.com/) and set `OLLAMA_MODEL` to
+its local name.
 
 ```dotenv
 TUTOR_PROVIDER=ollama
 OLLAMA_URL=http://host.docker.internal:11434
-OLLAMA_MODEL=your_model_name
+OLLAMA_MODEL=your_local_vision_model
 ```
 
-Both configurations can stay in `.env`. Change `TUTOR_PROVIDER` and run
-`docker compose up -d --wait tutor` to apply the change.
+Use an `OLLAMA_URL` reachable from the tutor container. Docker Desktop provides
+`host.docker.internal` for a service running on your machine.
 
-`TUTOR_MAX_TOKENS` caps generated tokens for either connection and defaults to
-`5000`. The budget covers speech and drawing commands and may also cover
-reasoning tokens.
-Set `TUTOR_REASONING_EFFORT` to a level your model and provider accept, such as
-`low`, `medium`, or `high`. Ollama also accepts `on` for models that use a
-thinking toggle. A blank value keeps reasoning off for Ollama and OpenRouter
-and uses the provider default for other OpenAI-compatible endpoints. Use `none`
-to request that reasoning be disabled explicitly.
+<details>
+<summary>Generation and lesson history settings</summary>
 
-Lessons save the full transcript. The tutor estimates history size at four
-characters per token. The default `TUTOR_HISTORY_TOKEN_LIMIT` of 25,000 triggers
-compaction at 100,000 characters of history text. The tutor summarizes the oldest
-half by length, ending at a turn boundary, in the background. Recent messages
-are sent verbatim, and the same summary is reused until the next compaction.
+Both model configurations can stay in `.env`. After changing `TUTOR_PROVIDER` or
+other tutor settings, apply them with `docker compose up -d --wait tutor`.
 
-### Whiteboard vision
+| Setting                     | What it controls                                                                                                                                                                                                            |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TUTOR_MAX_TOKENS`          | Generation budget. The default is `5000` and covers speech, drawing commands, and reasoning tokens when counted by the provider.                                                                                            |
+| `TUTOR_REASONING_EFFORT`    | A reasoning level supported by the model. Ollama also accepts `on` for models with a thinking toggle. A blank value disables reasoning for Ollama and OpenRouter and uses the endpoint default elsewhere.                   |
+| `TUTOR_HISTORY_TOKEN_LIMIT` | Estimated history size before compaction. The default is `25000`, using four characters per token. The tutor summarizes the oldest portion and keeps recent turns verbatim. Saved transcripts retain the original messages. |
 
-The board grows as you write near the bottom. The tutor sees a full-width crop
-of up to four viewport heights, including the visible area and the work around
-it. Tutor edits use the capture position even if you scroll during the reply.
-
-Choose a model that supports image input. The tutor uses snapshots to read the
-whiteboard. While speaking, it can draw, write text and LaTeX, and erase lines
-or areas.
+</details>
 
 ## Voice
 
-Docker downloads a [Q4 build of NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF)
-(CC BY 4.0, about 399 MiB) for local CPU speech recognition in Polish and other
-supported languages.
+Docker downloads
+[Parakeet TDT 0.6B v3 Q4](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF)
+at build time for multilingual speech recognition on CPU. The model download is
+about 399 MiB.
 
-For Polish playback,
-accept the [Phonon 40M PL terms](https://huggingface.co/gradium/phonon-40m-pl)
-(CC BY-NC 4.0) and create a [Hugging Face read token](https://huggingface.co/settings/tokens).
-Run the one-time setup and paste the token when prompted.
+For spoken replies, accept the terms for
+[Phonon 40M PL](https://huggingface.co/gradium/phonon-40m-pl), create a
+[Hugging Face read token](https://huggingface.co/settings/tokens), then run the
+one-time setup and paste the token when prompted.
 
 ```sh
 docker compose run --rm phonon-setup
 ```
 
-Docker downloads the model to `PHONON_MODEL_DIR`, which defaults to
-`./models/phonon`. For non-interactive setup, provide `HF_TOKEN` in `.env`.
-If the tutor is already running, run `docker compose restart tutor` to load
-the downloaded model.
+Phonon playback is currently configured for Polish. Setup stores the model in
+`./models/phonon` by default. Set `PHONON_MODEL_DIR` to use a different
+directory, or set `HF_TOKEN` in `.env` for non-interactive setup. If the tutor
+is already running, run `docker compose restart tutor` after downloading the
+model. Replies appear as captions when the speech model is unavailable.
 
-The browser detects speech and streams audio to the tutor. Parakeet transcribes
-each speaking turn once the learner pauses.
-Phonon synthesizes each completed sentence locally as the model writes the rest
-of the reply.
+For the Polish male voice Michał, download the
+[official voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
+as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal` in
+`.env`.
 
-For the Polish male voice Michał, save the official
-[voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
-as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal`
-in `.env`.
+<details>
+<summary>View a Polish lesson screenshot</summary>
 
-## Frontend development
+![A Polish derivatives lesson with a curve, its tangent, and worked equations on the whiteboard](docs/images/whiteboard-lesson.png)
 
-The default Compose configuration publishes only the frontend port. To run
-Next.js on the host, make Laravel and FastAPI reachable from your machine and
-set `LARAVEL_URL` and `TUTOR_URL` to their URLs in `frontend/.env.local`.
+</details>
 
-## Project layout
+## Architecture
 
-- `frontend/` — Next.js and React frontend.
-- `backend/laravel/` — Application API. [Official Laravel 13 scaffold](https://github.com/laravel/laravel/tree/v13.11.0)
-- `backend/tutor/` — Internal FastAPI tutor service.
+```mermaid
+flowchart LR
+    Browser["Browser"] <--> Web["Next.js"]
+    Web <-->|"Session and lesson API"| API["Laravel"]
+    Web <-->|"Voice and whiteboard WebSocket"| Tutor["FastAPI and LangChain"]
+    Tutor -->|"Session check"| API
+    API <--> DB[("PostgreSQL")]
+    Tutor <-->|"Text and board images"| Model["Vision model"]
+```
+
+- [`frontend/`](frontend/) runs the lesson UI and forwards audio, snapshots, and
+  lesson requests.
+- [`backend/laravel/`](backend/laravel/) handles authentication, tutor settings,
+  and saved lesson progress.
+- [`backend/tutor/`](backend/tutor/) runs speech recognition and synthesis,
+  streams model replies, and validates board edits.
+
+With a hosted model, lesson text and board snapshots go to the configured
+provider. The tutor service processes microphone audio locally.
+
+## Development and troubleshooting
+
+```sh
+curl -fsS http://localhost:3000/api/health
+```
+
+Expect `{"laravel":"ok","tutor":"ok"}`. This checks service availability. Start
+a lesson to test your model connection. If startup fails, check that a model is
+configured in `.env`, then inspect `docker compose logs tutor api`. If the tutor
+stays silent, check microphone permission, enable sound from the lesson toolbar
+if prompted, and verify Phonon is installed for spoken replies.
+
+Compose exposes the frontend on localhost. To run Next.js on the host, make the
+Laravel and FastAPI services reachable and set their URLs in
+`frontend/.env.local` as `LARAVEL_URL` and `TUTOR_URL`. From `frontend/`, run
+`npm ci` and `npm run dev`. Use `npm run lint` and `npm run format:check` for
+frontend checks. Repository conventions are in [AGENTS.md](AGENTS.md).
+
+## Licenses
+
+This repository currently has no project-wide license. The
+[Parakeet model](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF) is
+licensed under CC BY 4.0, and
+[Phonon 40M PL](https://huggingface.co/gradium/phonon-40m-pl) is licensed under
+CC BY-NC 4.0.
