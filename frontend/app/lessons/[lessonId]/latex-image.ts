@@ -15,7 +15,8 @@ const mathDocument = mathjax.document("", {
       throw error;
     },
   }),
-  OutputJax: new SVG({ fontCache: "none" }),
+  // The canvas draws one image per formula.
+  OutputJax: new SVG({ fontCache: "none", linebreaks: { inline: false } }),
 });
 
 export async function renderLatex(value: string, size: number, color: string) {
