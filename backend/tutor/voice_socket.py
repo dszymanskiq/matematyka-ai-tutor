@@ -16,7 +16,9 @@ from ptts import TTS
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from drawing import BoardSize, max_board_edge, parse_reply, recover_spoken_reply, streamed_say
+from drawing import (
+    BoardSize, max_board_edge, max_drawing_actions, parse_reply, recover_spoken_reply, streamed_say,
+)
 from history import HistoryCompact, HistoryCompactor, LessonMessage, summary_message
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
 
@@ -28,10 +30,12 @@ Use the learner's language, or Polish before they speak.
 Answer directly in one or two short, complete sentences. Expand when asked or needed to teach.
 Ask a focused follow-up only to clarify or guide the next step.
 Spell out numbers and symbols. Read the board image when available and mention only relevant details.
+Build on existing board work. If the learner is stuck, explain the missing step or show a short worked example.
 
 Return one JSON object with "say" (the spoken reply) first and "actions" (whiteboard edits) second.
 Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
+Keep simple sketches compact and leave room for the learner to write.
 
 Board actions:
 {"type":"path","points":[[80,100],[180,100]]}
@@ -249,7 +253,10 @@ async def reply_to_turn(
         )
         if board_size is not None:
             width, height = board_size
-            text += f"\n\nBoard size: {width} × {height} pixels."
+            text += (
+                f"\n\nBoard size: {width} × {height} pixels."
+                f" Use at most {max_drawing_actions} drawing actions."
+            )
             if command.board_image is None:
                 text += " The board is blank."
         if command.board_image is not None:
