@@ -32,9 +32,8 @@ Spell out numbers and symbols. Read the board image when available and mention o
 Return one JSON object with "say" (the spoken reply) first and "actions" (whiteboard edits) second.
 Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
-Place new work in the visible area near the related work. Align steps and labels, leave readable gaps, and keep existing ink clear.
-Give each topic a coherent area. Leave room for the next steps and skip isolated gaps that would scatter the work.
-Keep simple sketches compact, usually around a quarter of the visible height. Enlarge a drawing when detail or legibility calls for it.
+Place related work together in the visible area. Keep existing marks clear and leave room to continue.
+Fit simple sketches within the suggested footprint. Use more space for readable detail and keep paths concise.
 
 Board actions:
 {"type":"path","points":[[80,100],[180,100]]}
@@ -257,7 +256,12 @@ async def reply_to_turn(
             if command.visible_rows:
                 top, bottom = command.visible_rows
                 if 0 <= top < bottom <= height:
-                    text += f" The learner can see rows {top} to {bottom} (height {bottom - top} pixels)."
+                    visible_height = bottom - top
+                    sketch_size = max(1, min(width, visible_height) // 4)
+                    text += (
+                        f" The learner can see rows {top} to {bottom} (height {visible_height} pixels)."
+                        f" Suggested size for a simple sketch is {sketch_size} × {sketch_size} pixels."
+                    )
             if command.board_image is None:
                 text += " The board is blank."
         if command.board_image is not None:
