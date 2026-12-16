@@ -16,7 +16,9 @@ from ptts import TTS
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from drawing import BoardSize, max_board_edge, parse_reply, recover_spoken_reply, streamed_say
+from drawing import (
+    BoardSize, max_board_edge, max_drawing_actions, parse_reply, recover_spoken_reply, streamed_say,
+)
 from history import HistoryCompact, HistoryCompactor, LessonMessage, summary_message
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
 
@@ -252,7 +254,10 @@ async def reply_to_turn(
         )
         if board_size is not None:
             width, height = board_size
-            text += f"\n\nBoard size: {width} × {height} pixels."
+            text += (
+                f"\n\nBoard size: {width} × {height} pixels."
+                f" Use at most {max_drawing_actions} drawing actions."
+            )
             if command.visible_rows:
                 top, bottom = command.visible_rows
                 if 0 <= top < bottom <= height:
