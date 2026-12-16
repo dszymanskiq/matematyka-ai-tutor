@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from drawing import (
-    BoardSize, max_board_edge, max_drawing_actions, parse_reply, recover_spoken_reply, streamed_say,
+    BoardSize, compact_sketch_size, max_board_edge, max_drawing_actions, parse_reply,
+    recover_spoken_reply, streamed_say,
 )
 from history import HistoryCompact, HistoryCompactor, LessonMessage, summary_message
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
@@ -36,6 +37,7 @@ Draw or erase when it helps the lesson or the learner asks. Use an empty actions
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
 Place related work together in the visible area. Keep existing marks clear and leave room to continue.
 Fit simple sketches within the suggested footprint. Use more space for readable detail and keep paths concise.
+Add "preserve_scale": true after "actions" when the learner asks for a large board footprint or exact board coordinates.
 
 Board actions:
 {"type":"path","points":[[80,100],[180,100]]}
@@ -127,6 +129,7 @@ async def stream_reply(
     messages: list[BaseMessage],
     transcript: str | None,
     board_size: BoardSize | None,
+    compact_rows: tuple[int, int] | None = None,
 ) -> bool:
     voice = socket.app.state.voice
     sentences: asyncio.Queue[str | None] = asyncio.Queue()
@@ -185,7 +188,7 @@ async def stream_reply(
                 if finish_reason == "length" else "Could not draw the tutor's reply."
             )
 
-        actions = reply.drawing_on(board_size)
+        actions = reply.drawing_on(board_size, compact_rows)
         if reply.actions and not actions:
             drawing_error = "Could not place the tutor's drawing on the board."
         await socket.send_json({
@@ -252,6 +255,7 @@ async def reply_to_turn(
             "Review the learner's whiteboard update."
             if command.board_image is not None else lesson_start.text
         )
+        compact_rows = None
         if board_size is not None:
             width, height = board_size
             text += (
@@ -262,11 +266,13 @@ async def reply_to_turn(
                 top, bottom = command.visible_rows
                 if 0 <= top < bottom <= height:
                     visible_height = bottom - top
-                    sketch_size = max(1, min(width, visible_height) // 4)
+                    sketch_width, sketch_height = compact_sketch_size(width, visible_height)
                     text += (
                         f" The learner can see rows {top} to {bottom} (height {visible_height} pixels)."
-                        f" Suggested size for a simple sketch is {sketch_size} × {sketch_size} pixels."
+                        f" Suggested space for a simple sketch is {sketch_width} × {sketch_height} pixels."
                     )
+                    if command.board_image is None:
+                        compact_rows = command.visible_rows
             if command.board_image is None:
                 text += " The board is blank."
         if command.board_image is not None:
@@ -276,7 +282,7 @@ async def reply_to_turn(
             ]))
         elif transcript is not None or board_size is not None:
             messages.append(HumanMessage(text))
-        return await stream_reply(socket, tutor, turn, messages, transcript, board_size)
+        return await stream_reply(socket, tutor, turn, messages, transcript, board_size, compact_rows)
     except InvalidRecording as error:
         await send_error(socket, turn, str(error))
     except (ConnectionError, HTTPError, OpenAIError, ResponseError) as error:

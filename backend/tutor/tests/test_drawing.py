@@ -33,13 +33,39 @@ class DrawingReplyTest(unittest.TestCase):
         self.assertEqual(reply.drawing_on((80, 50)), [])
         self.assertEqual(reply.drawing_on(None), [])
 
+    def test_fits_the_two_triangle_sketch_as_one_group(self):
+        actions = [
+            {"type": "path", "points": [[100, 300], [220, 300], [100, 180]], "width": 3},
+            {"type": "path", "points": [[320, 400], [560, 400], [320, 160]], "width": 3},
+        ]
+        reply = TutorReply(say="Here are two similar triangles.", actions=actions)
+
+        small, large = reply.drawing_on((1280, 602), (0, 490))
+        small_length = small.points[1][0] - small.points[0][0]
+        large_length = large.points[1][0] - large.points[0][0]
+        y = [y for path in (small, large) for _, y in path.points]
+
+        self.assertAlmostEqual(max(y) - min(y) + small.width, 122)
+        self.assertAlmostEqual(large_length / small_length, 2)
+        self.assertAlmostEqual(large.points[0][0] - small.points[0][0], 220 * small_length / 120)
+        self.assertEqual(reply.actions[1].points[0], (320, 400))
+
+    def test_keeps_the_scale_for_requested_large_sketches_and_annotated_diagrams(self):
+        path = {"type": "path", "points": [[100, 300], [560, 400]]}
+        label = {"type": "text", "at": [250, 350], "value": "A"}
+        for reply in (
+            TutorReply(say="Here it is.", actions=[path], preserve_scale=True),
+            TutorReply(say="Here it is.", actions=[path, label]),
+        ):
+            self.assertEqual(reply.drawing_on((1280, 602), (0, 490)), reply.actions)
+
     def test_erase_commands_use_the_current_board_coordinates(self):
         actions = [
             {"type": "erase_path", "target": "learner", "points": [[20, 15], [40, 35]], "width": 12},
             {"type": "erase_area", "target": "both", "points": [[90, 40], [60, 10]]},
         ]
         reply = parse_reply(json.dumps({"say": "I'll erase those marks.", "actions": actions}))
-        self.assertEqual([action.model_dump(mode="json") for action in reply.drawing_on((100, 50))], actions)
+        self.assertEqual([action.model_dump(mode="json") for action in reply.drawing_on((100, 50), (0, 50))], actions)
         self.assertEqual(reply.drawing_on((80, 50)), [])
         self.assertEqual(reply.drawing_on(None), [])
 
