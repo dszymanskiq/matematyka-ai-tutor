@@ -6,7 +6,7 @@ from pathlib import Path
 from huggingface_hub import hf_hub_download
 from huggingface_hub.errors import GatedRepoError, HfHubHTTPError
 
-from speech_language import phonon_directory, speech_language
+from speech_language import speech_language
 
 try:
     language = speech_language()
@@ -14,7 +14,7 @@ except ValueError as error:
     raise SystemExit(str(error)) from None
 
 repo = f"gradium/phonon-40m-{language}"
-model_dir = phonon_directory(Path("/models/phonon"), language)
+model_dir = Path("/models/phonon") / language
 files = ["config.json", "tokenizer.json", "default-voice.safetensors", "model.q8.gguf"]
 missing = [name for name in files if not (model_dir / name).is_file()]
 if not missing:

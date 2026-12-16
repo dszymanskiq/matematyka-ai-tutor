@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from history import HistoryCompactor, summary_token_limit
 from speech import ParakeetRecognizer, load_voice
-from speech_language import LANGUAGES, phonon_directory, speech_language
+from speech_language import LANGUAGES, speech_language
 from voice_socket import voice_conversation
 
 logger = logging.getLogger(__name__)
@@ -126,9 +126,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     recognizer = ParakeetRecognizer(os.environ["PARAKEET_MODEL_PATH"])
     app.state.recognizer = recognizer
     try:
-        model_path = phonon_directory(
-            Path(os.environ.get("PHONON_MODEL_PATH", "/models/phonon")), language,
-        )
+        model_path = Path(os.environ.get("PHONON_MODEL_PATH", "/models/phonon")) / language
         app.state.voice = None
         app.state.voice_lock = asyncio.Lock()
         if (model_path / "config.json").is_file():

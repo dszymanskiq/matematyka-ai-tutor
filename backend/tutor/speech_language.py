@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 
 LANGUAGES = {
     "de": "German",
@@ -20,10 +19,3 @@ def speech_language() -> str:
     if language not in LANGUAGES:
         raise ValueError(f"TUTOR_LANGUAGE must be one of {', '.join(LANGUAGES)}.")
     return language
-
-
-def phonon_directory(root: Path, language: str) -> Path:
-    directory = root / language
-    if language == "pl" and not directory.exists() and (root / "config.json").is_file():
-        return root
-    return directory

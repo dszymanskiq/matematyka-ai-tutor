@@ -119,8 +119,7 @@ docker compose up -d --wait tutor
 ```
 
 Setup places the model in a language subdirectory of `PHONON_MODEL_DIR`, which
-defaults to `./models/phonon`. The app also supports an existing Polish model at
-the root of that directory for `TUTOR_LANGUAGE=pl`.
+defaults to `./models/phonon`. For example, Polish uses `./models/phonon/pl`.
 
 Open **Tutor settings → Microphone calibration** to sample your room and voice,
 see a live transcript, and save speech detection settings for your microphone
@@ -129,7 +128,7 @@ you pause. Phonon synthesizes each completed sentence as the model writes.
 
 For the Polish male voice Michał, save the official
 [voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
-as `models/phonon/pl/voices/michal.safetensors` in a new installation and set
+as `models/phonon/pl/voices/michal.safetensors` and set
 `TUTOR_LANGUAGE=pl` and `PHONON_VOICE=michal` in `.env`.
 
 ## Frontend development
