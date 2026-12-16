@@ -13,12 +13,28 @@
   <a href="#architecture">Architecture</a>
 </p>
 
-![A derivatives lesson with a curve, its tangent, and worked equations on the whiteboard](docs/images/whiteboard-lesson.png)
+![Illustrated English lesson showing the tangent to x squared at x equals one, with a slope calculation and an English tutor caption](docs/images/whiteboard-lesson-en.png)
+
+<p align="center"><sub>Illustrated English lesson</sub></p>
 
 Choose a topic, ask a question out loud, or sketch what you’re working on. The
 tutor can read the board and add diagrams, labels, or LaTeX equations as it
 explains. Draw and erase on the scrollable canvas, resume saved lessons, and set
 your own teaching preferences before starting a lesson.
+
+<details>
+<summary>Read the example conversation</summary>
+
+**Learner** “Can you show me what the derivative means at x = 1?”
+
+**Tutor** “It’s the slope of the tangent. Let’s draw it on the graph of x
+squared.”
+
+**Learner** “How do we get a slope of two?”
+
+**Tutor** “The tangent rises two units for every unit to the right.”
+
+</details>
 
 ## Quick start
 
@@ -121,6 +137,13 @@ For the Polish male voice Michał, download the
 [official voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
 as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal` in
 `.env`.
+
+<details>
+<summary>View a Polish lesson screenshot</summary>
+
+![A Polish derivatives lesson with a curve, its tangent, and worked equations on the whiteboard](docs/images/whiteboard-lesson.png)
+
+</details>
 
 ## Architecture
 
