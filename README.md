@@ -103,12 +103,15 @@ available in both Parakeet and Phonon.
 | `pt` | Portuguese |
 | `sv` | Swedish |
 
-For spoken replies, accept the terms on the corresponding
-[Phonon 40M model page](https://huggingface.co/gradium), such as
-[Phonon 40M EN](https://huggingface.co/gradium/phonon-40m-en), and create a
-[Hugging Face read token](https://huggingface.co/settings/tokens). Use the model
-named `gradium/phonon-40m-<code>`. Run the setup and paste the token when
-prompted, or provide `HF_TOKEN` in `.env` for non-interactive setup.
+For spoken replies, accept the terms on each Phonon model page you plan to use.
+Each language has its own gated repository named `gradium/phonon-40m-<code>`.
+English and Polish require separate acceptances.
+[English model](https://huggingface.co/gradium/phonon-40m-en) ·
+[Polish model](https://huggingface.co/gradium/phonon-40m-pl)
+
+You can reuse the same Hugging Face read token if it has access to each selected
+model. Paste it when setup prompts you, or provide `HF_TOKEN` in `.env` for
+non-interactive setup. [Hugging Face tokens](https://huggingface.co/settings/tokens)
 
 ```sh
 docker compose run --rm phonon-setup
