@@ -22,20 +22,6 @@ tutor can read the board and add diagrams, labels, or LaTeX equations as it
 explains. Draw and erase on the scrollable canvas, resume saved lessons, and set
 your own teaching preferences before starting a lesson.
 
-<details>
-<summary>Read the example conversation</summary>
-
-**Learner** “Can you show me what the derivative means at x = 1?”
-
-**Tutor** “It’s the slope of the tangent. Let’s draw it on the graph of x
-squared.”
-
-**Learner** “How do we get a slope of two?”
-
-**Tutor** “The tangent rises two units for every unit to the right.”
-
-</details>
-
 ## Quick start
 
 You’ll need Docker with Compose, a browser with microphone access, and a model
@@ -56,9 +42,8 @@ docker compose up --build --wait
 ```
 
 Open [http://localhost:3000](http://localhost:3000), sign in with the demo
-account, and select **Start a new lesson**. Allow microphone access, then try
-asking, “Can you show me why the derivative of x squared is two x?” Set
-`FRONTEND_PORT` in `.env` to use another local port.
+account, and select **Start a new lesson**. Allow microphone access and say what
+you want to learn. Set `FRONTEND_PORT` in `.env` to use another local port.
 
 Stop the stack with `docker compose down`. Saved lessons stay in the PostgreSQL
 volume.
@@ -113,37 +98,58 @@ other tutor settings, apply them with `docker compose up -d --wait tutor`.
 
 ## Voice
 
+### Spoken languages
+
+[Phonon 40M English](https://huggingface.co/gradium/phonon-40m-en) is the
+default voice model in the
+[spoken-language preview](https://github.com/dszymanskiq/whiteboard-ai-tutor/pull/16).
+On that branch, set `TUTOR_LANGUAGE` in `.env` to choose a language supported by
+both Phonon and Parakeet.
+
+| Code | Language   |
+| ---- | ---------- |
+| `en` | English    |
+| `de` | German     |
+| `es` | Spanish    |
+| `fi` | Finnish    |
+| `fr` | French     |
+| `it` | Italian    |
+| `nl` | Dutch      |
+| `pl` | Polish     |
+| `pt` | Portuguese |
+| `sv` | Swedish    |
+
+The `main` branch currently uses
+[Phonon 40M Polish](https://huggingface.co/gradium/phonon-40m-pl) for spoken
+replies. Captions are available when the voice model is unavailable.
+
 Docker downloads
 [Parakeet TDT 0.6B v3 Q4](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF)
 at build time for multilingual speech recognition on CPU. The model download is
 about 399 MiB.
 
-For spoken replies, accept the terms for
-[Phonon 40M PL](https://huggingface.co/gradium/phonon-40m-pl), create a
-[Hugging Face read token](https://huggingface.co/settings/tokens), then run the
-one-time setup and paste the token when prompted.
+### Voice setup
+
+Accept the terms on the Phonon model page for your language and create a
+[Hugging Face read token](https://huggingface.co/settings/tokens). Each language
+has its own gated model page. A token can be reused across models your account
+has access to. Run the setup command and paste the token when prompted.
 
 ```sh
 docker compose run --rm phonon-setup
 ```
 
-Phonon playback is currently configured for Polish. Setup stores the model in
-`./models/phonon` by default. Set `PHONON_MODEL_DIR` to use a different
-directory, or set `HF_TOKEN` in `.env` for non-interactive setup. If the tutor
-is already running, run `docker compose restart tutor` after downloading the
-model. Replies appear as captions when the speech model is unavailable.
+Setup stores the model in `./models/phonon` by default. The spoken-language
+preview uses a subdirectory for each language. Set `PHONON_MODEL_DIR` to use a
+different directory, or set `HF_TOKEN` in `.env` for non-interactive setup. Run
+`docker compose restart tutor` after installing the voice if the tutor was
+already running. After changing `TUTOR_LANGUAGE` on the preview branch, apply
+the new setting with `docker compose up -d --wait tutor`.
 
 For the Polish male voice Michał, download the
 [official voice file](https://huggingface.co/gradium/phonon-voices/resolve/bedb08b99d9e5470eb17fc0005b0049c7e54f748/voices/1JsurIoznDCTSXrT.safetensors)
 as `models/phonon/voices/michal.safetensors` and set `PHONON_VOICE=michal` in
 `.env`.
-
-<details>
-<summary>View a Polish lesson screenshot</summary>
-
-![A Polish derivatives lesson with a curve, its tangent, and worked equations on the whiteboard](docs/images/whiteboard-lesson.png)
-
-</details>
 
 ## Architecture
 
@@ -187,8 +193,15 @@ frontend checks. Repository conventions are in [AGENTS.md](AGENTS.md).
 
 ## Licenses
 
-This repository currently has no project-wide license. The
-[Parakeet model](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF) is
-licensed under CC BY 4.0, and
-[Phonon 40M PL](https://huggingface.co/gradium/phonon-40m-pl) is licensed under
-CC BY-NC 4.0.
+This repository currently has no project-wide license. Dependencies and model
+weights carry their own terms.
+
+- Parakeet weights use CC BY 4.0, which permits commercial use with attribution.
+  [Parakeet model card](https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF)
+- Phonon 40M weights use CC BY-NC 4.0. Commercial use requires separate
+  permission. [English model](https://huggingface.co/gradium/phonon-40m-en) ·
+  [Polish model](https://huggingface.co/gradium/phonon-40m-pl)
+- The Phonon runtime, `ptts`, is available under MIT or Apache 2.0.
+  [ptts on PyPI](https://pypi.org/project/ptts/0.8.5/)
+
+The model and provider you configure for tutor replies have their own terms.
