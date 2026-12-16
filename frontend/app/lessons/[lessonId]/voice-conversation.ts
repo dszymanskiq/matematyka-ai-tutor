@@ -51,7 +51,7 @@ type TutorEvent =
       actions: DrawingAction[];
       drawing_error?: string | null;
     }
-  | { type: "done"; turn: number }
+  | { type: "done"; turn: number; voice_available: boolean }
   | { type: "error"; turn: number; message: string };
 
 const sampleRate = 16_000;
@@ -89,16 +89,12 @@ export async function connectVoice(
   let started = false;
   let sentBoard = board.reviewed;
   let attachedSnapshot: BoardImage | undefined;
+  let assistantMessage: LessonMessage | undefined;
   let tutorResponding = false;
-  let pendingDrawing: Promise<void> | undefined;
   let scheduledInput = 0;
   let boardTimer: number | undefined;
 
-  const playback = createVoicePlayback(
-    context,
-    () => events.phase("speaking"),
-    () => void finishReply(),
-  );
+  const playback = createVoicePlayback(context, () => events.phase("speaking"));
   const url = new URL("/tutor/voice", window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url);
@@ -167,45 +163,25 @@ export async function connectVoice(
       case "audio":
         replyRate = event.sampleRate;
         break;
-      case "reply": {
-        const snapshot = attachedSnapshot;
-        attachedSnapshot = undefined;
-        if (event.transcript !== null) {
-          history.push({ role: "user", content: event.transcript });
-        } else if (snapshot?.dataUrl) {
-          history.push({ role: "user", content: "I updated the whiteboard." });
-        }
-        if (
-          snapshot?.dataUrl &&
-          snapshot.frame.revision > board.reviewed.revision
-        ) {
-          board.reviewed = {
-            revision: snapshot.frame.revision,
-            fingerprint: snapshot.fingerprint,
-          };
-        }
-        history.push({ role: "assistant", content: event.reply });
-        events.progressChanged();
-        events.caption(event.reply);
-        if (event.actions?.length && snapshot) {
-          pendingDrawing = drawReply(event.turn, snapshot.frame, event.actions);
-        }
-        if (event.drawing_error) events.error(event.drawing_error);
-        else if (!replyRate) events.error("The tutor's voice is unavailable.");
+      case "reply":
+        playback.afterSpeech(() => presentStep(event));
         break;
-      }
       case "error":
-        attachedSnapshot = undefined;
         if (speech === "recording") speech = "discarding";
         else if (speech === "pending") speech = "idle";
         replyRate = null;
-        playback.stop();
-        events.error(event.message);
-        void finishReply();
+        playback.afterSpeech(() => {
+          events.error(event.message);
+          finishReply();
+        });
         break;
       case "done":
         replyRate = null;
-        playback.finish();
+        playback.afterSpeech(() => {
+          if (!event.voice_available)
+            events.error("The tutor's voice is unavailable.");
+          finishReply();
+        });
         break;
     }
   });
@@ -241,8 +217,8 @@ export async function connectVoice(
   function startTurn(recordAudio: boolean) {
     turn += 1;
     attachedSnapshot = undefined;
+    assistantMessage = undefined;
     tutorResponding = false;
-    pendingDrawing = undefined;
     replyRate = null;
     playback.stop();
     events.caption("");
@@ -252,14 +228,41 @@ export async function connectVoice(
     );
   }
 
-  async function finishReply() {
-    const replyTurn = turn;
+  function finishReply() {
+    attachedSnapshot = undefined;
     events.phase("listening");
-    await pendingDrawing;
-    if (signal.aborted || replyTurn !== turn) return;
-    pendingDrawing = undefined;
     tutorResponding = false;
     scheduleTurn();
+  }
+
+  async function presentStep(event: Extract<TutorEvent, { type: "reply" }>) {
+    const snapshot = attachedSnapshot;
+    if (!assistantMessage) {
+      if (event.transcript !== null) {
+        history.push({ role: "user", content: event.transcript });
+      } else if (snapshot?.dataUrl) {
+        history.push({ role: "user", content: "I updated the whiteboard." });
+      }
+      if (
+        snapshot?.dataUrl &&
+        snapshot.frame.revision > board.reviewed.revision
+      ) {
+        board.reviewed = {
+          revision: snapshot.frame.revision,
+          fingerprint: snapshot.fingerprint,
+        };
+      }
+      assistantMessage = { role: "assistant", content: event.reply };
+      history.push(assistantMessage);
+    } else {
+      assistantMessage.content += ` ${event.reply}`;
+    }
+    events.progressChanged();
+    events.caption(event.reply);
+    if (event.drawing_error) events.error(event.drawing_error);
+    if (event.actions.length && snapshot) {
+      await drawReply(event.turn, snapshot.frame, event.actions);
+    }
   }
 
   async function drawReply(

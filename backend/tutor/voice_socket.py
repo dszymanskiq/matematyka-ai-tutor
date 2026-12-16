@@ -17,7 +17,8 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from drawing import (
-    BoardSize, max_board_edge, max_drawing_actions, parse_reply, recover_spoken_reply, streamed_say,
+    BoardSize, max_board_edge, max_drawing_actions, parse_reply, recover_spoken_reply,
+    steps_end, streamed_say, streamed_step,
 )
 from history import HistoryCompact, HistoryCompactor, LessonMessage, summary_message
 from speech import InvalidRecording, SpeechRecognition, speech_chunks
@@ -27,12 +28,14 @@ logger = logging.getLogger(__name__)
 instructions = SystemMessage(
     r"""You are a voice tutor. Start the lesson by greeting the learner and asking what they want to learn.
 Use the learner's language, or Polish before they speak.
-Answer directly in one or two short, complete sentences. Expand when asked or needed to teach.
+Answer directly in one or two short, complete sentences. For longer explanations, teach in short ordered steps.
 Ask a focused follow-up only to clarify or guide the next step.
 Spell out numbers and symbols. Read the board image when available and mention only relevant details.
 Build on existing board work. If the learner is stuck, explain the missing step or show a short worked example.
 
-Return one JSON object with "say" (the spoken reply) first and "actions" (whiteboard edits) second.
+Return {"steps":[{"say":"Spoken explanation.","actions":[]}]} as JSON. Put "say" first in each step.
+Use one step for a short answer. When teaching in several steps, pair each explanation with its own board edits.
+Build on your earlier edits in the same reply. End the reply when the explanation is complete or the learner should respond.
 Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
 Keep simple sketches compact and leave room for the learner to write.
@@ -108,15 +111,20 @@ async def send_speech(socket: WebSocket, voice: TTS, reply: str) -> None:
         await run_in_threadpool(chunks.close)
 
 
-async def speak_sentences(socket: WebSocket, voice: TTS, sentences: asyncio.Queue[str | None]) -> bool:
-    try:
-        while (sentence := await sentences.get()) is not None:
-            async with socket.app.state.voice_lock:
-                await send_speech(socket, voice, sentence)
-    except (OSError, RuntimeError, ValueError):
-        logger.exception("Could not synthesize the tutor reply.")
-        return False
-    return True
+async def send_steps(
+    socket: WebSocket, voice: TTS | None, output: asyncio.Queue[str | dict[str, object] | None],
+) -> bool:
+    while (item := await output.get()) is not None:
+        if isinstance(item, dict):
+            await socket.send_json(item)
+        elif voice is not None:
+            try:
+                async with socket.app.state.voice_lock:
+                    await send_speech(socket, voice, item)
+            except (OSError, RuntimeError, ValueError):
+                logger.exception("Could not synthesize the tutor reply.")
+                voice = None
+    return voice is not None
 
 
 async def stream_reply(
@@ -128,16 +136,68 @@ async def stream_reply(
     board_size: BoardSize | None,
 ) -> bool:
     voice = socket.app.state.voice
-    sentences: asyncio.Queue[str | None] = asyncio.Queue()
-    speech = None
+    output: asyncio.Queue[str | dict[str, object] | None] = asyncio.Queue()
     if voice is not None:
         await socket.send_json({"type": "audio", "turn": turn, "sampleRate": voice.sample_rate})
-        speech = asyncio.create_task(speak_sentences(socket, voice, sentences))
+    sending = asyncio.create_task(send_steps(socket, voice, output))
 
     response = ""
+    offset = 0
+    actions_used = 0
+    replied = False
+    error_message = None
     queued_chars = 0
-    say_closed = False
     finish_reason = None
+
+    def queue_speech(say: str, complete: bool) -> None:
+        nonlocal queued_chars
+        if voice is None:
+            return
+        say = say.lstrip()
+        for boundary in sentence_end.finditer(say, queued_chars):
+            end = boundary.end()
+            output.put_nowait(say[queued_chars:end].strip())
+            queued_chars = end
+        if complete:
+            if remaining := say[queued_chars:].strip():
+                output.put_nowait(remaining)
+            queued_chars = len(say)
+
+    def queue_step(step: str) -> bool:
+        nonlocal actions_used, queued_chars, replied
+        drawing_error = None
+        try:
+            reply = parse_reply(step)
+        except ValidationError as error:
+            logger.warning(
+                "Invalid tutor step in turn %s (%s, %s characters, finish=%s).",
+                turn, error.errors(include_input=False)[0]["type"], len(step), finish_reason,
+            )
+            reply = recover_spoken_reply(step)
+            if reply is None:
+                return False
+            drawing_error = (
+                "The tutor reached its token limit before finishing the drawing."
+                if finish_reason == "length" else "Could not draw the tutor's reply."
+            )
+
+        actions = reply.drawing_on(board_size)
+        if actions_used + len(actions) > max_drawing_actions:
+            actions = []
+            drawing_error = "The tutor exceeded the drawing action limit."
+        elif reply.actions and not actions:
+            drawing_error = "Could not place the tutor's drawing on the board."
+        actions_used += len(actions)
+        queue_speech(reply.say, True)
+        output.put_nowait({
+            "type": "reply", "turn": turn, "transcript": transcript if not replied else None,
+            "reply": reply.say, "actions": [action.model_dump(mode="json") for action in actions],
+            "drawing_error": drawing_error,
+        })
+        replied = True
+        queued_chars = 0
+        return True
+
     try:
         async with aclosing(tutor.astream(messages)) as chunks:
             async for chunk in chunks:
@@ -151,60 +211,38 @@ async def stream_reply(
                     continue
                 response += text
                 if len(response) > 32_768:
-                    await send_error(socket, turn, "The tutor reply was too long.")
-                    return False
-                if speech is not None and not say_closed:
-                    say, say_closed = streamed_say(response)
-                    say = say.lstrip()
-                    for boundary in sentence_end.finditer(say, queued_chars):
-                        end = boundary.end()
-                        sentences.put_nowait(say[queued_chars:end].strip())
-                        queued_chars = end
-                    if say_closed and (remaining := say[queued_chars:].strip()):
-                        sentences.put_nowait(remaining)
+                    error_message = "The tutor reply was too long."
+                    break
+                while True:
+                    step, end = streamed_step(response, offset)
+                    if end is None:
+                        if voice is not None and step:
+                            queue_speech(*streamed_say(step))
+                        break
+                    offset = end
+                    if not queue_step(step):
+                        error_message = "The tutor returned an invalid reply."
+                        break
+                if error_message:
+                    break
 
-        drawing_error = None
-        try:
-            reply = parse_reply(response)
-        except ValidationError as error:
-            logger.warning(
-                "Invalid tutor reply in turn %s (%s, %s characters, finish=%s).",
-                turn, error.errors(include_input=False)[0]["type"], len(response), finish_reason,
-            )
-            reply = recover_spoken_reply(response)
-            if reply is None:
-                message = (
+        if not error_message and (not replied or not steps_end.fullmatch(response[offset:])):
+            step, _ = streamed_step(response, offset)
+            if not step or not queue_step(step):
+                error_message = (
                     "The tutor reached its token limit. Try a simpler request."
                     if finish_reason == "length" else "The tutor returned an invalid reply."
                 )
-                await send_error(socket, turn, message)
-                return False
-            drawing_error = (
-                "The tutor reached its token limit before finishing the drawing."
-                if finish_reason == "length" else "Could not draw the tutor's reply."
-            )
-
-        actions = reply.drawing_on(board_size)
-        if reply.actions and not actions:
-            drawing_error = "Could not place the tutor's drawing on the board."
-        await socket.send_json({
-            "type": "reply", "turn": turn, "transcript": transcript, "reply": reply.say,
-            "actions": [action.model_dump(mode="json") for action in actions],
-            "drawing_error": drawing_error,
-        })
-        if speech is not None:
-            if not say_closed and (remaining := reply.say[queued_chars:].strip()):
-                sentences.put_nowait(remaining)
-            sentences.put_nowait(None)
-            if not await speech:
-                await send_error(socket, turn, "The tutor's voice is unavailable.")
-                return True
-        await socket.send_json({"type": "done", "turn": turn})
-        return True
+        output.put_nowait(None)
+        voice_available = await sending
+        if error_message:
+            await send_error(socket, turn, error_message)
+        else:
+            await socket.send_json({"type": "done", "turn": turn, "voice_available": voice_available})
+        return replied
     finally:
-        if speech is not None:
-            speech.cancel()
-            await asyncio.gather(speech, return_exceptions=True)
+        sending.cancel()
+        await asyncio.gather(sending, return_exceptions=True)
 
 
 async def reply_to_turn(
