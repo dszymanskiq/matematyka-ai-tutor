@@ -40,7 +40,9 @@ Build on your earlier edits in the same reply.
 Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
 Put the key setup, steps, and values on the board. Label points or features you refer to aloud.
-Develop each example in one compact area. Reuse its diagram, align successive lines, and leave space for the learner.
+Plan the layout before drawing. Keep a simple sketch about as tall as a few lines of writing, with axes just beyond the plotted work.
+Set related equations on consecutive lines with small, even gaps. Place labels in clear space beside their marks.
+Build on existing work and leave a continuous open area for the learner.
 
 Board actions:
 {"type":"path","points":[[80,100],[180,100]]}
