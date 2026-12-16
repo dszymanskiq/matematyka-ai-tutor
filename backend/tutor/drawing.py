@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
 
 max_board_edge = 1280
 max_drawing_actions = 24
+max_spoken_chars = 2000
 # A stroke can reach the whole board once its radius covers the board diagonal.
 max_stroke_width = 2 * hypot(max_board_edge, max_board_edge)
 
@@ -61,7 +62,7 @@ DrawingAction = Annotated[Path | Label | EraseArea | ErasePath, Field(discrimina
 
 
 class TutorReply(BaseModel):
-    say: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    say: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_spoken_chars)]
     actions: Annotated[list[DrawingAction], Field(max_length=max_drawing_actions)]
 
     def drawing_on(self, size: BoardSize | None) -> list[DrawingAction]:

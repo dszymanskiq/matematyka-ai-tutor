@@ -17,7 +17,7 @@ class StepSocket:
 
     async def send_json(self, event):
         self.events.append(event)
-        if event["type"] == "reply":
+        if event["type"] == "reply" and "actions" in event:
             self.drew.set()
 
     async def send_bytes(self, data):
@@ -53,19 +53,31 @@ class VoiceStepsTest(unittest.IsolatedAsyncioTestCase):
                 response_metadata={},
             )
 
-        with patch("voice_socket.send_speech", synthesize):
+        async def synthesize_with_tail(socket, voice, sentence):
+            await synthesize(socket, voice, sentence)
+            if sentence == "First line.":
+                await asyncio.wait_for(socket.drew.wait(), 1)
+                await socket.send_bytes(b"first audio tail")
+
+        with patch("voice_socket.send_speech", synthesize_with_tail):
             replied = await stream_reply(socket, SimpleNamespace(astream=generate), 3, [], "Explain", (100, 50))
 
         self.assertTrue(replied)
         self.assertEqual(calls, 1)
-        start, first_sentence, first_step, second_sentence, second_step, done = socket.events
+        start, caption, first_sentence, first_step, *_ = socket.events
         self.assertEqual(start, {
             "type": "reply_start", "turn": 3, "transcript": "Explain", "sampleRate": 24_000,
         })
-        self.assertEqual((first_sentence, second_sentence), ("First line.", "Second line."))
+        self.assertEqual(caption, {"type": "reply", "turn": 3, "step": 0, "reply": "First line."})
+        self.assertEqual(first_sentence, "First line.")
         self.assertEqual(first_step["actions"][0]["points"], [[0, 0], [90, 30]])
+        second_step = next(event for event in socket.events if isinstance(event, dict) and event.get("step") == 1)
         self.assertEqual(second_step["actions"][0]["value"], "x")
-        self.assertEqual(done, {"type": "done", "turn": 3})
+        boundary = {"type": "step_end", "turn": 3}
+        self.assertLess(socket.events.index(first_step), socket.events.index("first audio tail"))
+        self.assertLess(socket.events.index("first audio tail"), socket.events.index(boundary))
+        self.assertLess(socket.events.index(boundary), socket.events.index("Second line."))
+        self.assertEqual(socket.events[-2:], [boundary, {"type": "done", "turn": 3}])
 
     async def test_keeps_completed_steps_when_a_later_drawing_is_truncated(self):
         socket = StepSocket()
@@ -74,12 +86,14 @@ class VoiceStepsTest(unittest.IsolatedAsyncioTestCase):
         with patch("voice_socket.send_speech", synthesize):
             await stream_reply(socket, tutor, 1, [], None, (100, 50))
 
-        _, first_sentence, first_step, second_sentence, second_step, done = socket.events
-        self.assertEqual((first_sentence, second_sentence), ("First.", "Second."))
+        first_step, second_step = [
+            event for event in socket.events if isinstance(event, dict) and "actions" in event
+        ]
+        self.assertEqual([event for event in socket.events if isinstance(event, str)], ["First.", "Second."])
         self.assertIsNone(first_step["drawing_error"])
         self.assertEqual(second_step["actions"], [])
         self.assertIsNotNone(second_step["drawing_error"])
-        self.assertEqual(done["type"], "done")
+        self.assertEqual(socket.events[-1]["type"], "done")
 
     async def test_reply_start_preserves_the_question_without_voice(self):
         socket = StepSocket()
@@ -88,9 +102,10 @@ class VoiceStepsTest(unittest.IsolatedAsyncioTestCase):
         tutor = SimpleNamespace(astream=lambda messages: stream(chunks))
         await stream_reply(socket, tutor, 1, [], "Explain", None)
 
-        start, step, error = socket.events
+        start, step, end, error = socket.events
         self.assertEqual(start, {
             "type": "reply_start", "turn": 1, "transcript": "Explain", "sampleRate": None,
         })
         self.assertEqual(step["reply"], "First.")
+        self.assertEqual(end["type"], "step_end")
         self.assertEqual(error["type"], "error")

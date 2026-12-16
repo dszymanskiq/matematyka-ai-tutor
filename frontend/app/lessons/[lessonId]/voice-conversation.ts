@@ -51,10 +51,12 @@ type TutorEvent =
   | {
       type: "reply";
       turn: number;
+      step: number;
       reply: string;
-      actions: DrawingAction[];
-      drawing_error: string | null;
+      actions?: DrawingAction[];
+      drawing_error?: string | null;
     }
+  | { type: "step_end"; turn: number }
   | { type: "done"; turn: number }
   | { type: "error"; turn: number; message: string };
 
@@ -94,6 +96,12 @@ export async function connectVoice(
   let sentBoard = board.reviewed;
   let attachedSnapshot: BoardImage | undefined;
   let assistantMessage: LessonMessage | undefined;
+  let playingStep = 0;
+  let pendingDrawing: Promise<void> | undefined;
+  const pendingSteps = new Map<
+    number,
+    Extract<TutorEvent, { type: "reply" }>
+  >();
   let tutorResponding = false;
   let scheduledInput = 0;
   let boardTimer: number | undefined;
@@ -176,7 +184,18 @@ export async function connectVoice(
         break;
       }
       case "reply":
-        playback.afterSpeech(() => presentStep(event));
+        if (event.step === playingStep) pendingDrawing = presentStep(event);
+        else pendingSteps.set(event.step, event);
+        break;
+      case "step_end":
+        playback.afterSpeech(async () => {
+          await pendingDrawing;
+          if (signal.aborted || event.turn !== turn) return;
+          playingStep += 1;
+          const next = pendingSteps.get(playingStep);
+          pendingSteps.delete(playingStep);
+          pendingDrawing = next ? presentStep(next) : undefined;
+        });
         break;
       case "error":
       case "done":
@@ -225,6 +244,9 @@ export async function connectVoice(
     turn += 1;
     attachedSnapshot = undefined;
     assistantMessage = undefined;
+    playingStep = 0;
+    pendingDrawing = undefined;
+    pendingSteps.clear();
     tutorResponding = false;
     replyRate = null;
     playback.stop();
@@ -243,6 +265,8 @@ export async function connectVoice(
   }
 
   async function presentStep(event: Extract<TutorEvent, { type: "reply" }>) {
+    events.caption(event.reply);
+    if (!event.actions) return;
     const snapshot = attachedSnapshot;
     if (!assistantMessage) {
       if (
@@ -260,7 +284,6 @@ export async function connectVoice(
       assistantMessage.content += ` ${event.reply}`;
     }
     events.progressChanged();
-    events.caption(event.reply);
     if (event.drawing_error) events.error(event.drawing_error);
     if (event.actions.length && snapshot) {
       await drawReply(event.turn, snapshot.frame, event.actions);

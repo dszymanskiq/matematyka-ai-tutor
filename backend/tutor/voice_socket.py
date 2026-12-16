@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from drawing import (
-    BoardSize, max_board_edge, max_drawing_actions, parse_reply, recover_spoken_reply,
+    BoardSize, max_board_edge, max_drawing_actions, max_spoken_chars, parse_reply, recover_spoken_reply,
     steps_end, streamed_say, streamed_step,
 )
 from history import HistoryCompact, HistoryCompactor, LessonMessage, summary_message
@@ -34,7 +34,7 @@ Spell out numbers and symbols. Read the board image when available and mention o
 Build on existing board work. If the learner is stuck, explain the missing step or show a short worked example.
 
 Return {"steps":[{"say":"Spoken explanation.","actions":[]}]} as JSON. Put "say" first in each step.
-Use one step for a short answer. Pair each step with any board edits it needs.
+Use one step for a short answer. For explanations, use one short sentence and its board edits per step.
 Build on your earlier edits in the same reply. End the reply when the explanation is complete or the learner should respond.
 Draw or erase when it helps the lesson or the learner asks. Use an empty actions array otherwise.
 Use board pixels for action coordinates and sizes. Keep coordinates within the board and measure them from the top left.
@@ -146,9 +146,10 @@ async def stream_reply(
     response = ""
     offset = 0
     actions_used = 0
-    replied = False
+    step_index = 0
     error_message = None
     queued_chars = 0
+    caption_sent = False
     finish_reason = None
 
     def queue_speech(say: str, complete: bool) -> None:
@@ -165,8 +166,8 @@ async def stream_reply(
                 output.put_nowait(remaining)
             queued_chars = len(say)
 
-    def queue_step(step: str) -> bool:
-        nonlocal actions_used, queued_chars, replied
+    async def send_step(step: str) -> bool:
+        nonlocal actions_used, queued_chars, step_index, caption_sent
         drawing_error = None
         try:
             reply = parse_reply(step)
@@ -190,14 +191,16 @@ async def stream_reply(
         elif reply.actions and not actions:
             drawing_error = "Could not place the tutor's drawing on the board."
         actions_used += len(actions)
-        queue_speech(reply.say, True)
-        output.put_nowait({
-            "type": "reply", "turn": turn, "reply": reply.say,
+        await socket.send_json({
+            "type": "reply", "turn": turn, "step": step_index, "reply": reply.say,
             "actions": [action.model_dump(mode="json") for action in actions],
             "drawing_error": drawing_error,
         })
-        replied = True
+        queue_speech(reply.say, True)
+        output.put_nowait({"type": "step_end", "turn": turn})
+        step_index += 1
         queued_chars = 0
+        caption_sent = False
         return True
 
     try:
@@ -218,19 +221,25 @@ async def stream_reply(
                 while True:
                     step, end = streamed_step(response, offset)
                     if end is None:
-                        if voice is not None and step:
-                            queue_speech(*streamed_say(step))
+                        if step and not caption_sent:
+                            say, complete = streamed_say(step)
+                            if complete and 0 < len(say.strip()) <= max_spoken_chars:
+                                await socket.send_json({
+                                    "type": "reply", "turn": turn, "step": step_index, "reply": say.strip(),
+                                })
+                                caption_sent = True
+                            queue_speech(say, complete)
                         break
                     offset = end
-                    if not queue_step(step):
+                    if not await send_step(step):
                         error_message = "The tutor returned an invalid reply."
                         break
                 if error_message:
                     break
 
-        if not error_message and (not replied or not steps_end.fullmatch(response[offset:])):
+        if not error_message and (not step_index or not steps_end.fullmatch(response[offset:])):
             step, _ = streamed_step(response, offset)
-            if not step or not queue_step(step):
+            if not step or not await send_step(step):
                 error_message = (
                     "The tutor reached its token limit. Try a simpler request."
                     if finish_reason == "length" else "The tutor returned an invalid reply."
@@ -242,7 +251,7 @@ async def stream_reply(
             await send_error(socket, turn, error_message)
         else:
             await socket.send_json({"type": "done", "turn": turn})
-        return replied
+        return step_index > 0
     finally:
         sending.cancel()
         await asyncio.gather(sending, return_exceptions=True)
